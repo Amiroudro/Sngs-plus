@@ -143,7 +143,7 @@ def main():
     ok, tried = collector.fetch_bodies_for_kept(kept)
     assert (ok, tried) == (0, 0)
     assert kept[0]["body_text"] == ""
-    assert "rights registry" in kept[0]["body_error"]
+    assert "rights denied" in kept[0]["body_error"]
     print("PASS: collector never fetches article bodies without a licence")
 
     # Production registry must deny every currently unreviewed known publisher.
