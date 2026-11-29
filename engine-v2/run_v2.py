@@ -54,6 +54,26 @@ def _save_json(path, data):
     return path
 
 
+def _metadata_only_record(decision, article):
+    """Keep permitted bibliographic metadata when body processing is unavailable."""
+    error = str(article.get("body_error") or "").lower()
+    if "robots" in error:
+        status = "body_blocked_by_robots"
+    elif "rights" in error or "licence" in error or "license" in error:
+        status = "metadata_only_body_not_licensed"
+    else:
+        status = "body_fetch_failed"
+    return {
+        "id": decision.get("id") or article.get("id", ""),
+        "headline": article.get("title", ""),
+        "source": article.get("source", ""),
+        "url": article.get("url", ""),
+        "published": article.get("published", ""),
+        "archive_status": status,
+        "study_note_status": "not_generated",
+    }
+
+
 def _item_status(facts):
     """Item status from its facts: the first non-happened status wins,
     else happened (the script: every kept item gets exactly one label)."""
@@ -265,10 +285,12 @@ def run(date, fresh=False, resume=False):
     stats["bodies"] = {"ok": ok, "tried": tried}
     print(f"[run] step4: bodies fetched {ok}/{tried} kept articles")
     items = []
+    metadata_only_records = []
     no_body = 0
     for dec, art in zip(kept, kept_articles):
         if not art.get("body_text"):
             no_body += 1
+            metadata_only_records.append(_metadata_only_record(dec, art))
             continue
         art = dict(art)
         art["topic_primary"] = dec["topic_primary"]
@@ -281,6 +303,11 @@ def run(date, fresh=False, resume=False):
                       "facts_raw": extracted["facts"],
                       "why_important": extracted["why_important"]})
     stats["no_body_dropped"] = no_body
+    metadata_archive_path = _save_json(
+        outdir / f"metadata-only-{date}.json",
+        {"date": date, "record_type": "metadata_only",
+         "study_notes_available": False, "items": metadata_only_records})
+    stats["metadata_only_records"] = len(metadata_only_records)
     run_state.record_stage(
         "step4_body_fetch_and_facts", "complete", inputs=body_stage_inputs,
         metrics={"bodies_ok": ok, "bodies_tried": tried,
@@ -461,6 +488,7 @@ def run(date, fresh=False, resume=False):
 
     # ---- Edition file --------------------------------------------------
     edition = {"date": date, "engine": "v2", "stats": stats,
+               "metadata_only_archive": metadata_archive_path.name,
                "page": page, "qa": all_qa, "mcq": all_mcq,
                "analytical": all_analytical,
                "srs_cards": stats["srs_cards"], "vocab": vocab}
