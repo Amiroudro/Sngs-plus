@@ -255,9 +255,10 @@ DROPPED = [
      "Bing site: query"),
 ]
 
-SKIP_URL_PARTS = ["/sports/", "/sports", "/entertainment/", "/lifestyle/",
-                  "/fashion/", "/opinion/cartoon", "/videos/",
-                  "/author/", "/govt-ad/"]
+# Keep sports, entertainment and lifestyle routes in the candidate corpus:
+# they can contain exam-relevant policy, governance, health, awards and
+# institutional developments. Exclude only non-article/navigation surfaces.
+SKIP_URL_PARTS = ["/opinion/cartoon", "/videos/", "/author/", "/govt-ad/"]
 
 DOMAIN_SOURCES = {
     "thedailystar.net": "The Daily Star",
