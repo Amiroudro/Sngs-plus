@@ -248,6 +248,13 @@ def run(date, fresh=False, resume=False):
           f"reject={dist.get('reject', 0)}")
 
     # ---- Step 4 (bodies for kept only, then facts) -------------------
+    body_stage_inputs = {
+        "date": date,
+        "decisions_sha256": sha256_file(outdir / f"decisions-{date}.json"),
+        "rights_ledger_sha256": sha256_file(rights_ledger) if rights_ledger.is_file() else "missing",
+    }
+    run_state.record_stage("step4_body_fetch_and_facts", "running",
+                           inputs=body_stage_inputs)
     kept_articles = [dict(by_id[d["id"]]) for d in kept]
     ok, tried = fetch_bodies_for_kept(kept_articles)
     stats["bodies"] = {"ok": ok, "tried": tried}
@@ -269,10 +276,16 @@ def run(date, fresh=False, resume=False):
                       "facts_raw": extracted["facts"],
                       "why_important": extracted["why_important"]})
     stats["no_body_dropped"] = no_body
+    run_state.record_stage(
+        "step4_body_fetch_and_facts", "complete", inputs=body_stage_inputs,
+        metrics={"bodies_ok": ok, "bodies_tried": tried,
+                 "items_with_facts": len(items), "no_body": no_body})
     print(f"[run] step4: {len(items)} items with facts "
           f"({no_body} kept items dropped: no body text)")
 
     # ---- Step 5 (check) + Step 6 (Bangla) ----------------------------
+    step5_inputs = {"date": date, "decisions_sha256": sha256_file(outdir / f"decisions-{date}.json")}
+    run_state.record_stage("step5_check_and_render", "running", inputs=step5_inputs)
     final_items = []
     step5_records = []
     dropped_few_facts = 0
@@ -341,7 +354,7 @@ def run(date, fresh=False, resume=False):
     # different text than the edition was built from.
     step5_path = _save_json(outdir / f"step5-{date}.json",
                {"date": date, "items": step5_records})
-    run_state.record_stage("step5_check_and_render", "complete", inputs={"date": date, "decisions_sha256": sha256_file(outdir / f"decisions-{date}.json")}, outputs=[step5_path], metrics={"final_items": len(final_items), "dropped": dropped_few_facts, "verify": marked_verify})
+    run_state.record_stage("step5_check_and_render", "complete", inputs=step5_inputs, outputs=[step5_path], metrics={"final_items": len(final_items), "dropped": dropped_few_facts, "verify": marked_verify})
     stats["step5_dropped"] = dropped_few_facts
     stats["step5_verify"] = marked_verify
     stats["final_items"] = len(final_items)
