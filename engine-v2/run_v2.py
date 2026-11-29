@@ -23,7 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from run_state import RunState, artifact_manifest, sha256_file
+from run_state import RunState, artifact_manifest, atomic_write_json, sha256_file
 from step2_prefilter import prefilter_batch, write_log
 from step3_decide import decide_batch, score_editorial
 from step1_collect import fetch_bodies_for_kept, pick_main, resolve_slug_titles
@@ -50,8 +50,7 @@ def _load_json(path):
 def _save_json(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False),
-                    encoding="utf-8")
+    atomic_write_json(path, data)
     return path
 
 
@@ -223,15 +222,18 @@ def run(date, fresh=False, resume=False):
           f"{len(editorial_articles)} editorial articles set aside")
 
     # ---- Step 2 ------------------------------------------------------
+    run_state.record_stage("step2_prefilter", "running", inputs={"date": date, "articles_sha256": sha256_file(articles_path)})
     prefiltered, log = prefilter_batch(articles)
     _save_json(outdir / f"prefiltered-{date}.json",
                {"date": date, "articles": prefiltered,
                 "deprioritised": len(log)})
     write_log(log, date, outdir)
     stats["deprioritised"] = len(log)
+    run_state.record_stage("step2_prefilter", "complete", inputs={"date": date, "articles_sha256": sha256_file(articles_path)}, outputs=[outdir / f"prefiltered-{date}.json"], metrics={"deprioritised": len(log), "retained": len(prefiltered)})
     print(f"[run] step2: {len(log)} deprioritised (logged, none deleted)")
 
     # ---- Step 3 (cluster mains only) ---------------------------------
+    run_state.record_stage("step3_decisions", "running", inputs={"date": date, "clusters": len(clusters)})
     decisions = decide_batch(main_articles)
     _save_json(outdir / f"decisions-{date}.json",
                {"date": date, "decided": len(decisions),
@@ -241,6 +243,7 @@ def run(date, fresh=False, resume=False):
     print(f"[run] step3: decided {len(decisions)} mains -> {dict(dist)}")
     kept = [d for d in decisions if d["decision"] == "keep"]
     maybe = [d for d in decisions if d["decision"] == "maybe"]
+    run_state.record_stage("step3_decisions", "complete", inputs={"date": date, "clusters": len(clusters)}, outputs=[outdir / f"decisions-{date}.json"], metrics=dict(dist))
     print(f"[run] step3: keep={len(kept)} maybe={len(maybe)} "
           f"reject={dist.get('reject', 0)}")
 
@@ -336,8 +339,9 @@ def run(date, fresh=False, resume=False):
     # file; a missing file is a FAIL). Re-running Step 5 from
     # re-fetched bodies is not a substitute — it would check
     # different text than the edition was built from.
-    _save_json(outdir / f"step5-{date}.json",
+    step5_path = _save_json(outdir / f"step5-{date}.json",
                {"date": date, "items": step5_records})
+    run_state.record_stage("step5_check_and_render", "complete", inputs={"date": date, "decisions_sha256": sha256_file(outdir / f"decisions-{date}.json")}, outputs=[step5_path], metrics={"final_items": len(final_items), "dropped": dropped_few_facts, "verify": marked_verify})
     stats["step5_dropped"] = dropped_few_facts
     stats["step5_verify"] = marked_verify
     stats["final_items"] = len(final_items)
@@ -356,18 +360,21 @@ def run(date, fresh=False, resume=False):
           f"{'filled: ' + stats['editorial']['headline'] if stats['editorial']['filled'] else 'empty (' + stats['editorial']['reason'] + ')'}")
 
     # ---- Step 7 (daily page, max 15) ---------------------------------
+    run_state.record_stage("step7_page", "running", inputs={"date": date, "final_items": len(final_items)})
     maybe_items = [{"title": by_id[d["id"]]["title"],
                     "url": by_id[d["id"]]["url"],
                     "source": by_id[d["id"]]["source"]} for d in maybe]
     page = build_page(date, final_items, maybe_items, gk_fact=GK_FACT,
                       editorial=editorial_slot)
-    _save_json(outdir / f"page-{date}.json", page)
+    page_path = _save_json(outdir / f"page-{date}.json", page)
+    run_state.record_stage("step7_page", "complete", inputs={"date": date, "final_items": len(final_items)}, outputs=[page_path], metrics={"items": sum(len(v) for v in page["sections"].values())})
     stats["page_items"] = sum(len(v) for v in page["sections"].values())
     stats["page_maybe"] = len(page.get("maybe_items", []))
     print(f"[run] step7: page has {stats['page_items']} full items, "
           f"{stats['page_maybe']} maybe items")
 
     # ---- Step 8 (questions) ------------------------------------------
+    run_state.record_stage("step8_questions", "running", inputs={"date": date, "final_items": len(final_items)})
     all_qa, all_mcq = [], []
     for it in final_items:
         q = questions_for_item({**it, "checked": True,
@@ -382,9 +389,10 @@ def run(date, fresh=False, resume=False):
                           reverse=True)
     ranked_items = sorted(ranked_items, key=lambda it: -it["score"])
     all_analytical = analytical_for_items(ranked_items)
-    _save_json(outdir / f"questions-{date}.json",
+    questions_path = _save_json(outdir / f"questions-{date}.json",
                {"date": date, "qa": all_qa, "mcq": all_mcq,
                 "analytical": all_analytical})
+    run_state.record_stage("step8_questions", "complete", inputs={"date": date, "final_items": len(final_items)}, outputs=[questions_path], metrics={"qa": len(all_qa), "mcq": len(all_mcq), "analytical": len(all_analytical)})
     stats["qa"] = len(all_qa)
     stats["mcq"] = len(all_mcq)
     stats["analytical"] = len(all_analytical)
@@ -397,20 +405,24 @@ def run(date, fresh=False, resume=False):
           f"page items")
 
     # ---- Step 9 (SRS cards) ------------------------------------------
+    run_state.record_stage("step9_srs", "running", inputs={"date": date, "questions_sha256": sha256_file(questions_path)})
     # The returned QA/MCQ dicts already carry "checked": true (Step 8
     # sets it only when the source quote is verified verbatim).
     cards = build_cards(all_qa + all_mcq, date)
-    _save_json(outdir / f"srs-{date}.json", cards)
+    srs_path = _save_json(outdir / f"srs-{date}.json", cards)
+    run_state.record_stage("step9_srs", "complete", inputs={"date": date, "questions_sha256": sha256_file(questions_path)}, outputs=[srs_path], metrics={"cards": len(cards.get("cards", []))})
     stats["srs_cards"] = len(cards.get("cards", []))
     print(f"[run] step9: {stats['srs_cards']} SRS cards")
 
     # ---- Step 10 (vocabulary) ----------------------------------------
+    run_state.record_stage("step10_vocab", "running", inputs={"date": date, "final_items": len(final_items)})
     # Deterministic extraction from the kept articles' fact lists;
     # revision words come from the previous editions' word lists
     # (last v2 dry-run vocab, else the v1 editions dir).
     vocab = build_vocab(final_items, date, runs_dir=HERE / "runs",
                         editions_dir=HERE.parent / "editions")
-    _save_json(outdir / f"vocab-{date}.json", vocab)
+    vocab_path = _save_json(outdir / f"vocab-{date}.json", vocab)
+    run_state.record_stage("step10_vocab", "complete", inputs={"date": date, "final_items": len(final_items)}, outputs=[vocab_path], metrics=vocab.get("stats", {}))
     stats["vocab"] = vocab["stats"]
     print(f"[run] step10: {len(vocab['words'])} words, "
           f"{len(vocab['phrases'])} phrases, "
@@ -439,7 +451,7 @@ def run(date, fresh=False, resume=False):
     print(f"[run] edition written: {edition_path}")
     manifest_paths = sorted(
         p for p in outdir.iterdir()
-        if p.is_file() and p.name not in ("run-state.json", "run-events.jsonl", f"artifact-manifest-{date}.json")
+        if p.is_file() and p.name not in ("run-state.json", "run-events.jsonl", ".run.lock", f"artifact-manifest-{date}.json")
         and not p.name.endswith(".tmp")
     )
     manifest = artifact_manifest(manifest_paths, base_dir=outdir)
