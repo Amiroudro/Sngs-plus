@@ -22,7 +22,7 @@ and never authorises publication.
 
 ## Integration contract
 
-The daily orchestrator now takes an exclusive per-run lock and persists stage transitions for the pipeline, converter, exporter, and publication gate. A lock collision exits before mutating the run. The run record distinguishes completion at the human-review gate from an approved publication.
+The daily orchestrator now takes an exclusive per-run lock and exposes `--resume`. The v2 pipeline resumes Step 1 only when the collection checkpoint's output hashes match and its date, collector code, shared transport code, and rights-ledger fingerprints still match. Otherwise it performs a fresh collection. Source-route outcomes are copied into persistent source-health state. The pipeline persists completion telemetry for prefilter, decisions, Step 5, page build, questions, SRS, vocabulary and final edition build. The run also writes a deterministic artifact manifest. A lock collision exits before mutating the run. The record distinguishes completion at the human-review gate from an approved publication.
 
 run_state.py exposes RunState, exclusive_run_lock, atomic_write_json,
 artifact_manifest, fingerprint, and sha256_file. Orchestrators should acquire
