@@ -29,7 +29,7 @@ from step3_decide import decide, decide_batch  # noqa: E402
 HERE = Path(__file__).resolve().parent
 ENGINE_V2 = HERE.parent
 UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-      "Chrome/120 Safari/537.36 SarangshoPlus/2.0")
+      "Chrome/120 Safari/537.36 Nirjas/2.0")
 BING_RSS = "https://www.bing.com/news/search?q=Bangladesh&format=rss"
 
 FAILURES = []

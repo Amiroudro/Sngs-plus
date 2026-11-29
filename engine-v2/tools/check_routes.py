@@ -191,7 +191,7 @@ def check_one(paper, method, kind, target, expected, flaky_ok):
 
 
 def main():
-    print("Sarangsho Plus engine v2 — route health check "
+    print("Nirjas engine v2 — route health check "
           f"({datetime.now(timezone.utc).date().isoformat()})")
     print(f"{'source':22s} {'method':38s} {'actual':12s} "
           f"{'items':>5s}  latest / note")

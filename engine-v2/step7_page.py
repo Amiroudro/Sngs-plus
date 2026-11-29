@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 7 — Daily page builder (Sarangsho Plus engine v2).
+"""Step 7 — Daily page builder (Nirjas engine v2).
 
 Builds the daily page JSON defined in CONTRACTS.md from kept items
 (Steps 3-6 output):

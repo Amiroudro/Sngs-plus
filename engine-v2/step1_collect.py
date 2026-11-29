@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sarangsho Plus Engine v2 — Step 1: Collect.
+"""Nirjas Engine v2 — Step 1: Collect.
 
 One job only: collect today's news, automatically, free, with no
 manual paste needed. Stdlib only. No imports from v1 (engine/,
@@ -1273,7 +1273,7 @@ def _load_keep_ids(path):
 def main():
     ap = argparse.ArgumentParser(
         prog="step1_collect",
-        description="Sarangsho Plus engine v2 — Step 1: Collect (v" + VERSION + ")")
+        description="Nirjas engine v2 — Step 1: Collect (v" + VERSION + ")")
     ap.add_argument("--date", default=common.today_dhaka(),
                     help="edition date YYYY-MM-DD (default: today Asia/Dhaka)")
     ap.add_argument("--bodies", action="store_true",
@@ -1290,7 +1290,7 @@ def main():
 
     if args.sources:
         state = load_state()
-        print(f"Sarangsho Plus engine v2 Step 1 v{VERSION} — routes:")
+        print(f"Nirjas engine v2 Step 1 v{VERSION} — routes:")
         print("  Bing News RSS (primary, direct URLs):")
         for q in BING_QUERIES:
             name = f"Bing News: {q}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 9 — Study features / SRS state (Sarangsho Plus engine v2).
+"""Step 9 — Study features / SRS state (Nirjas engine v2).
 
 The engine only produces and updates SRS state as JSON; the app
 renders the quiz UI from this state.

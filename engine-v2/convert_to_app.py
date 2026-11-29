@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2 -> app converter (Sarangsho Plus engine v2).
+"""v2 -> app converter (Nirjas engine v2).
 
 Reads one v2 dry-run directory (page + questions + vocab + articles,
 and items-<date>.json when run_v2.py persisted it) and writes
@@ -58,6 +58,12 @@ except ImportError:  # imported from another cwd: engine-v2 dir is HERE
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import learning_module
 
+try:
+    import concept_chains
+except ImportError:  # imported from another cwd: engine-v2 dir is HERE
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import concept_chains
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 EDITIONS_DIR = ROOT / "editions"
@@ -65,6 +71,8 @@ MAX_STORIES = 15          # v1 contract ceiling (publish.py checklist)
 N_MCQS = 25
 N_VOCAB_MCQ = 10
 N_PHRASE_MCQ = 2
+N_PHRASES = 10          # Step 10 target (step10_vocab.N_PHRASES);
+                        # the self-checks below require exactly 10 phrases
 N_CA_MCQ = 13
 
 # v2 topic -> v1 fixed category (validate_editions.py FIXED_CATEGORIES).
@@ -259,6 +267,206 @@ def truncate_words(text, limit):
     if len(w) <= limit:
         return clean(text)
     return " ".join(w[:limit]) + "…"
+
+
+# --- one_liner gist rule (2026-11-29, Rudro's rule) ----------------------
+# A one_liner is the FULL news statement, very briefly: 1-2 complete
+# sentences, at most 45 words in total, carrying who did what, the key
+# numbers (from/to, amounts), the date, and the trigger when they are
+# part of the news. "One line" does NOT mean literally one line: 1
+# sentence or 2, very short, but a reader who reads ONLY the gist
+# must know the whole news. It is NEVER produced by cutting a
+# sentence after N words: the old truncate_words(..., 20) appended
+# '…' and shipped 314/367 EN and 310/367 BN one_liners as
+# mid-sentence fragments (the 26 Nov Trump tariff story ended
+# '…including Bangladesh, China, India and the…'). The 2026-11-26
+# fix then cut at clause boundaries to <=28 words -- but a clause
+# cut drops the numbers (26 Nov CA02: "Bangladesh raised garment
+# workers' minimum wage by 36%." lost Tk 12,500 -> Tk 17,000, $139,
+# 25 November and the protests). So: keep the whole first sentence
+# when it fits in 45 words; only when it is longer, cut at a clause
+# boundary keeping the LONGEST complete head <=45 words; if the
+# first sentence is short (<15 words) and a second sentence exists,
+# append it when the total stays <=45 words. The 20-word cap
+# (2026-11-27) is SUPERSEDED by this rule -- it is what made gists
+# empty. A "fact: value (date)" line is not a gist sentence.
+# validate_one_liner() RAISES on any violation -- a bad one_liner
+# must fail the run, never publish silently. NOTE on the BN story
+# site below: v2 BN text is built from "fact: value (date)" fact
+# lines, so there is often no real Bengali sentence to gist from --
+# validation then raises, and that is deliberate: the run must fail
+# rather than publish a fact-line as the 'এক লাইনে' gist. The
+# lasting fix at source is a real Bengali summary sentence per v2
+# story (or deriving the BN one_liner from
+# learning_module.news_summary when --learning-modules is on). The v1
+# fallback still publishes: its BN summaries are real sentences.
+_GIST_CUTS_EN = [", while ", ", as ", ", after ", ", before ", ", which ",
+                 ", where ", ", amid ", ", despite ", ", citing ",
+                 ", pushing ", ", ending ", ", centring ", ", driven by ",
+                 ", with ", ", according to ", ", even as ", ", even ",
+                 ", up ", ", down ", ", accounting for ", ", who ",
+                 ", to ", ", following ", ", over ", ", under ",
+                 "; ", " — ", " -- ", ", and ", ", but "]
+_GIST_CUTS_BN = [" — ", "; ", ", যেখানে ", ", যদিও ", ", কারণ ", ", ফলে ",
+                 ", তবে ", ", আর ", ", এবং ", ", যা ", ", এতে ", ", যখন "]
+_GIST_FN_WORDS = {"of", "and", "the", "for", "in", "on", "at", "to",
+                  "by", "with", "from", "per", "vs", "a", "an"}
+_GIST_FACTLINE_RE = re.compile(r":\s*[^।]*\(\d{1,2} [^)]+ \d{4}\)\s*।?\s*$")
+_GIST_BN_ABBREV = {"মো", "ড", "ডা", "প্রো", "মি", "শ্রী", "মোঃ", "ডঃ"}
+
+
+_GIST_MAX_WORDS = 45
+_GIST_SHORT_WORDS = 15
+
+
+def _gist_sentences(text):
+    """Complete sentences in text (danda / '.' / '?' / '!', except '.'
+    between two digits and '.' after a Bengali abbreviation). Leading
+    fragments ('St.', 'U.') are joined into the first sentence until
+    it has >= 5 words. The first entry is the lead sentence; later
+    entries are the following sentences in order."""
+    t = clean(text)
+    raw, start = [], 0
+
+    def _is_digit(c):
+        return ("0" <= c <= "9") or ("\u09e6" <= c <= "\u09ef")
+
+    for i, c in enumerate(t):
+        if c not in ("।", ".", "?", "!"):
+            continue
+        if c == "." and i > 0 and i + 1 < len(t) \
+                and _is_digit(t[i - 1]) and _is_digit(t[i + 1]):
+            continue
+        if c == "." and i > 0:
+            j = i - 1
+            while j >= 0 and t[j] not in (" ", "\n", "\t", "।"):
+                j -= 1
+            if t[j + 1:i] in _GIST_BN_ABBREV:
+                continue
+        s = t[start:i + 1].strip()
+        if s:
+            raw.append(s)
+        start = i + 1
+    tail = t[start:].strip()
+    if tail:
+        raw.append(tail)
+    if not raw:
+        return []
+    parts, out = [], []
+    for s in raw:
+        parts.append(s)
+        if len(" ".join(parts).split()) >= 5:
+            break
+    out.append(" ".join(parts).strip())
+    out.extend(raw[len(parts):])
+    return out
+
+
+def _gist_first_sentence(text, min_words=5):
+    """First complete sentence, joining leading fragments until it
+    has >= min_words (kept for callers that need one sentence)."""
+    sents = _gist_sentences(text)
+    if not sents:
+        return ""
+    parts = [sents[0]]
+    while len(" ".join(parts).split()) < min_words and len(parts) < len(sents):
+        parts.append(sents[len(parts)])
+    return " ".join(parts).strip()
+
+
+def gist_sentence(text, lang):
+    """The full news statement, very briefly (Rudro 2026-11-29): 1-2
+    complete sentences, at most 45 words, carrying who did what, the
+    key numbers, the date and the trigger. Never truncates
+    mid-sentence, never appends '…'."""
+    sents = _gist_sentences(text)
+    if not sents:
+        return ""
+    ender = "।" if lang == "bn" else "."
+    cuts = _GIST_CUTS_BN if lang == "bn" else _GIST_CUTS_EN
+    sent = sents[0]
+    if len(sent.split()) <= _GIST_MAX_WORDS:
+        gist = sent
+        # Short first sentence: take the second too when the total
+        # stays within the cap ("1 sentence or 2 maybe").
+        if (len(gist.split()) < _GIST_SHORT_WORDS and len(sents) > 1
+                and len((gist + " " + sents[1]).split()) <= _GIST_MAX_WORDS):
+            gist = gist + " " + sents[1]
+        # Headlines have no terminal punctuation: a short gist still
+        # needs its sentence ending, exactly as the long branch adds
+        # below (2026-11-27 fix, kept).
+        if gist[-1:] not in (".", "।", "?", "!", "”", '"'):
+            gist += ender
+        return gist
+    # First sentence too long: cut ONLY at a clause boundary, keeping
+    # the LONGEST complete head within the cap -- the old code took
+    # the earliest cut and dropped the numbers (CA02).
+    cands = []
+    for cut in cuts:
+        start = 0
+        while True:
+            i = sent.find(cut, start)
+            if i < 0:
+                break
+            head = sent[:i].strip().rstrip(",;:—-").strip()
+            if 8 <= len(head.split()) <= _GIST_MAX_WORDS:
+                tail = head.rsplit(":", 1)[1].strip().rstrip(".।?!") \
+                    if ":" in head else ""
+                if not (tail and len(tail.split()) <= 2
+                        and not re.match(r"^\d{2}\s*(am|pm)\b", tail)):
+                    cands.append((len(head.split()), head))
+            start = i + 1
+    if not cands:
+        # No clause boundary at all: keep the first 45 words and
+        # close the sentence. A complete 45-word head beats failing
+        # the whole run over one long sentence -- and gist_sentence
+        # must never produce text validate_one_liner rejects.
+        head = " ".join(sent.split()[:_GIST_MAX_WORDS]).rstrip(",;:—-").strip()
+        if head[-1:] not in (".", "।", "?", "!", "”", '"'):
+            head += ender
+        return head
+    cands.sort()
+    head = cands[-1][1]
+    if head[-1:] not in (".", "।", "?", "!", "”", '"'):
+        head += ender
+    return head
+
+
+def validate_one_liner(text, lang, story_id):
+    """Raise ValueError unless text is a complete gist sentence. Never
+    silently accept a fragment: the caller must fail the run."""
+    s = clean(text)
+    if not s:
+        raise ValueError(f"{story_id}: one_liner is empty")
+    if "…" in s:
+        raise ValueError(f"{story_id}: one_liner ends mid-sentence ('…'): {s[:80]}")
+    # Rudro's rule (2026-11-29, supersedes the 2026-11-27 20-word
+    # cap): a gist is 1-2 complete sentences, at most 45 words in
+    # total, carrying the full news statement very briefly. A longer
+    # gist FAILS the run -- never silently truncated (truncation is
+    # what shipped the '…' fragments, and clause cuts are what
+    # emptied the CA02 gist of its numbers). The app test
+    # 'one-liner is at most 45 words, 1-2 sentences' enforces the
+    # same rule.
+    if len(s.split()) > _GIST_MAX_WORDS:
+        raise ValueError(f"{story_id}: one_liner is {len(s.split())} words, over the 45-word cap: {s[:80]}")
+    if len(_gist_sentences(text)) > 2:
+        raise ValueError(f"{story_id}: one_liner is more than 2 sentences: {s[:80]}")
+    if s[-1] in ";,":
+        raise ValueError(f"{story_id}: one_liner ends mid-clause ('{s[-1]}'): {s[:80]}")
+    if s[-1] not in ".?!”\"।":
+        raise ValueError(f"{story_id}: one_liner has no sentence ending: {s[:80]}")
+    if lang == "bn" and _GIST_FACTLINE_RE.search(s):
+        raise ValueError(f"{story_id}: one_liner is a fact line, not a gist: {s[:80]}")
+    if lang == "en" and re.search(r"[\u0980-\u09FF]", s):
+        raise ValueError(f"{story_id}: EN one_liner contains Bengali text: {s[:80]}")
+    if lang == "bn":
+        latin = re.findall(r"[A-Za-z]+", s)
+        words = s.split()
+        lower = [w for w in latin
+                 if len(w) > 1 and w.islower() and w not in _GIST_FN_WORDS]
+        if len(lower) >= 2 or (words and len(latin) / len(words) > 0.40):
+            raise ValueError(f"{story_id}: BN one_liner is mixed-language salad: {s[:80]}")
 
 
 def first_number(text):
@@ -542,7 +750,7 @@ def build_story_fields(item, article, day_iso, items_by_id):
                      "headline": headline,
                      "date": article_date,
                      "url": src.get("url", "")}],
-        "one_liner": truncate_words(quotes[0], 20) if quotes else truncate_words(headline, 20),
+        "one_liner": gist_sentence(quotes[0], "en") if quotes else gist_sentence(headline, "en"),
         "key_facts": key_facts,
         "what_happened": what_happened,
         "exam_qa": exam_qa_en,
@@ -564,7 +772,7 @@ def build_story_fields(item, article, day_iso, items_by_id):
         "exam_facts": bn_text,
         "key_people": "",
         "figures": bn_sanitise(figures),
-        "one_liner": truncate_words(fact_lines[0], 20) if fact_lines else "",
+        "one_liner": gist_sentence(fact_lines[0], "bn") if fact_lines else "",
         "key_facts": bn_key_facts,
         "what_happened": fact_lines,
         "exam_qa": exam_qa_bn,
@@ -573,8 +781,14 @@ def build_story_fields(item, article, day_iso, items_by_id):
         "detail": bn_sanitise(clean(item.get("focus_paragraph", ""))) or bn_text,
     }
     if not bn_story["one_liner"]:
-        bn_story["one_liner"] = bn_sanitise(truncate_words(headline, 20))
+        bn_story["one_liner"] = bn_sanitise(gist_sentence(headline, "bn"))
         notes.append("BN one_liner fell back to the headline: no fact lines")
+    # One-liner gate (2026-11-26 'এক লাইনে' fix): a fragment, a fact
+    # line or mixed-language salad raises here and fails the run --
+    # it is never truncated or published silently. See the note on
+    # validate_one_liner: v2 BN fact lines usually fail this, by design.
+    validate_one_liner(en_story["one_liner"], "en", item.get("id") or "?")
+    validate_one_liner(bn_story["one_liner"], "bn", item.get("id") or "?")
     return en_story, bn_story, notes
 
 
@@ -641,7 +855,7 @@ def build_editorial_story(ed_item, day_iso, ca_id):
                      "headline": headline,
                      "date": article_date,
                      "url": clean(ed_item.get("url", ""))}],
-        "one_liner": truncate_words(summary_src, 20) if summary_src else truncate_words(headline, 20),
+        "one_liner": gist_sentence(summary_src, "en") if summary_src else gist_sentence(headline, "en"),
         "key_facts": [{"label": "opinion",
                        "value": clean(ed_item.get("source", "")),
                        "original": summary_src}],
@@ -659,7 +873,7 @@ def build_editorial_story(ed_item, day_iso, ca_id):
         "exam_facts": bn_sanitise(summary_src) if summary_src else bn_sanitise(headline),
         "key_people": "",
         "figures": bn_sanitise(f"প্রকাশিত {datetime.strptime(article_date, '%Y-%m-%d').strftime('%d %B %Y')}."),
-        "one_liner": bn_sanitise(truncate_words(summary_src, 20)) if summary_src else bn_sanitise(truncate_words(headline, 20)),
+        "one_liner": bn_sanitise(gist_sentence(summary_src, "bn")) if summary_src else bn_sanitise(gist_sentence(headline, "bn")),
         "key_facts": [{"label": "মতামত",
                        "value": bn_sanitise(clean(ed_item.get("source", ""))),
                        "original": bn_sanitise(summary_src)}],
@@ -669,6 +883,9 @@ def build_editorial_story(ed_item, day_iso, ca_id):
         "keywords": [bn_sanitise(k) for k in keywords],
         "detail": bn_sanitise(summary_src) if summary_src else bn_sanitise(headline),
     }
+    # One-liner gate (2026-11-26 'এক লাইনে' fix): see build_story_fields.
+    validate_one_liner(en_story["one_liner"], "en", ca_id)
+    validate_one_liner(bn_story["one_liner"], "bn", ca_id)
     return en_story, bn_story, notes
 
 
@@ -804,6 +1021,11 @@ def build_vocab_mcq(no, word, distractor_words, letter, source_id):
     use their Bangla meanings as the BN options."""
     headword = word.get("Headword / phrase", "")
     correct = clean(word.get("English definition", ""))
+    if len(distractor_words) < 3:
+        raise ValueError(
+            f"vocab MCQ for '{headword}': only "
+            f"{len(distractor_words)} distractor(s), need 3 to fill "
+            f"A-D -- word pool too small, do not invent options")
     options = {}
     letters = [L for L in "ABCD" if L != letter]
     options[letter] = correct
@@ -834,6 +1056,11 @@ def build_vocab_mcq(no, word, distractor_words, letter, source_id):
 def build_phrase_mcq(no, phrase, distractor_phrases, letter, source_id):
     name = phrase.get("Phrase", "")
     correct = clean(phrase.get("English explanation", ""))
+    if len(distractor_phrases) < 3:
+        raise ValueError(
+            f"phrase MCQ for '{name}': only "
+            f"{len(distractor_phrases)} distractor(s), need 3 to fill "
+            f"A-D -- phrase pool too small, do not invent options")
     options = {}
     letters = [L for L in "ABCD" if L != letter]
     options[letter] = correct
@@ -941,7 +1168,38 @@ def pick_distractors(correct_text, pool, used=None):
     return out
 
 
-def convert(date_str, run_dir, staging_dir, learning_modules=False):
+def timeline_map_stats(story):
+    """UI Directions feed (2026-11-26, Worker 1 data work): per-story
+    counts the app's Living Timeline / Knowledge Map / 'Learn the
+    connection' features read. timeline_depth = number of dated events
+    (1 = anchor-only, 3+ = a real multi-step history); map_branches =
+    knowledge-map nodes (5-7 = a full map); connection_prompts = how many
+    'Learn the connection' prompts the story carries. Pure measurement:
+    it reads fields the renovation/enrichment steps already wrote and
+    invents nothing. Only emitted when --emit-timeline-map-stats is
+    passed (see convert()); the live 08:00 daily path never passes it,
+    so live convert output is byte-identical with the flag off.
+    """
+    tl = story.get("timeline") or []
+    km = story.get("knowledge_map") or {}
+    prompts = story.get("connection_prompts") or []
+    return {
+        "id": story.get("id"),
+        "timeline_depth": len(tl),
+        "timeline_events_with_why": sum(1 for e in tl if e.get("why_bn")),
+        "timeline_categories": sorted({e.get("category") for e in tl
+                                       if e.get("category")}),
+        "knowledge_map_branches": len(km.get("nodes", [])),
+        "knowledge_map_edges": len(km.get("edges", [])),
+        "knowledge_map_edge_kinds": sorted({e.get("kind") for e in
+                                            km.get("edges", [])
+                                            if e.get("kind")}),
+        "connection_prompts": len(prompts),
+    }
+
+
+def convert(date_str, run_dir, staging_dir, learning_modules=False,
+            emit_timeline_map_stats=False, concept_chains_flag=False):
     day = datetime.strptime(date_str, "%Y-%m-%d").date()
     day_iso = date_str
     run_dir = Path(run_dir)
@@ -1086,6 +1344,22 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
     words = vocab.get("words", [])
     phrases = vocab.get("phrases", [])
     revision = vocab.get("revision_words", [])
+    # Stop here with the real reason instead of crashing later in
+    # build_phrase_mcq with KeyError when the phrase pool cannot
+    # fill 4 MCQ options (2026-11-20: 3 phrases -> KeyError 'C').
+    # The self-checks below require exactly 20/10/5 anyway, so a
+    # short vocab list can never convert successfully; this only
+    # names the blocker plainly for the run report. It does NOT
+    # lower the gate or invent phrases.
+    if len(phrases) < N_PHRASES:
+        raise SystemExit(
+            f"only {len(phrases)} phrases -- need {N_PHRASES} "
+            f"(Step 10 target 20/10/5); phrase bank exhausted, "
+            f"convert stopped before building MCQs")
+    if len(words) < N_VOCAB_MCQ:
+        raise SystemExit(
+            f"only {len(words)} words -- need {N_VOCAB_MCQ} for the "
+            f"vocab MCQs; convert stopped before building MCQs")
     items_bodies = {it["id"]: it.get("body_text", "") for it in
                     items_by_id.values()
                     if isinstance(it, dict) and "id" in it}
@@ -1118,13 +1392,14 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
     log(f"vocab: {len(words)} words, {len(phrases)} phrases, "
         f"{len(revision)} revision (verbatim from v2)")
 
-    # --- learning modules (v2, opt-in ONLY) ---------------------------
-    # Default OFF: the live daily path never passes --learning-modules,
-    # so the live conversion is byte-identical to before. When the flag
-    # IS passed (dry-runs only, until the format is proven), every
-    # story gets learning_module.py's 11-section module and the data
-    # file declares renovation_format "learning-module-v2". The gate
-    # (publish_v2.py check 15) validates the shape + answer traces.
+    # --- learning modules (v2) ----------------------------------------
+    # Renovation 2026-11-26: the live daily path (run_v2_daily.py)
+    # now passes --learning-modules, so every story gets
+    # learning_module.py's 11-section module and the data file
+    # declares renovation_format "learning-module-v2". Before that
+    # change the flag was off by default and Editions 17-26 shipped
+    # with no learning_module at all. The gate (publish_v2.py
+    # check 15) validates the shape + answer traces.
     lm_notes = {}
     lm_gk_used = []
     if learning_modules:
@@ -1166,6 +1441,28 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
             f"{lm_gk_used or 'none'}; vocabulary matched "
             f"{sum(len(s.get('learning_module', {}).get('vocabulary', [])) for s in stories_en)} "
             f"edition words in total")
+
+    # --- Concept Chains (Rudro 2026-11-27) ------------------------------
+    # Opt-in ONLY, runs AFTER the learning modules are attached (it
+    # reads story["learning_module"].topic_gk). Default OFF -- the
+    # live 08:00 daily path never passes the flag, so unproven runs
+    # convert exactly as before. When on, every story with a rich
+    # enough topic_gk gets story["concept_chain"] (2-4 nodes +
+    # quizzes, verified-only; thin stories get no chain, never a
+    # made-up one). See engine-v2/concept_chains.py for the rules.
+    if concept_chains_flag:
+        if not learning_modules:
+            raise SystemExit(
+                "concept chains requested but --learning-modules was "
+                "not passed: chains are built from learning_module "
+                "topic_gk, so both flags are required together")
+        edition_ctx = {"edition_date": day_iso, "stories": stories_en}
+        attached, total = concept_chains.attach_concept_chains(
+            edition_ctx, [edition_ctx])
+        report["notes"].append(
+            f"concept chains: {attached}/{total} stories got a chain "
+            f"(curated COP31 chain included where present)")
+        log(f"concept chains: {attached}/{total} stories")
 
     # --- MCQs ------------------------------------------------------------
     seed = int(date_str.replace("-", ""))
@@ -1454,8 +1751,24 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
                if len(bs.get("exam_qa", [])) != 2]))
     check("renovated standard: BN english_fallback_allowed is False",
           bn.get("english_fallback_allowed") is False)
-    check("EN one_liners <= 20 words",
-          all(len(s["one_liner"].split()) <= 20 for s in stories_en))
+    # Gist completeness, not a word cap (2026-11-26 'এক লাইনে' fix):
+    # the old <=20-word check is what forced the '…' truncation.
+    # build_story_fields / build_editorial_story already raise on a bad
+    # gist, so reaching here with a violation means a path bypassed
+    # them -- list every offender instead of failing silently.
+    _ol_bad = []
+    for s in stories_en:
+        try:
+            validate_one_liner(s["one_liner"], "en", s["id"])
+        except ValueError as _e:
+            _ol_bad.append(str(_e))
+    for sid, bs in stories_bn.items():
+        try:
+            validate_one_liner(bs["one_liner"], "bn", sid)
+        except ValueError as _e:
+            _ol_bad.append(str(_e))
+    check("one_liners are complete gist sentences (EN+BN)",
+          not _ol_bad, str(_ol_bad[:5]))
     check("key_facts 1-4 per story",
           all(1 <= len(s["key_facts"]) <= 4 for s in stories_en))
     check("EN summaries <= 90 words",
@@ -1591,7 +1904,7 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
         ["story.key_people", "EMPTY -- v2 has no key_people anywhere"],
         ["story.figures (EN)", "value+unit per fact, else first number in the quote; fallback publication date"],
         ["story.sources", "v2 page item sources (name+url), headline = story headline"],
-        ["story.one_liner (EN)", "first fact quote truncated to 20 words"],
+        ["story.one_liner (EN)", "first fact quote as a complete gist sentence (never truncated; validated -- see gist_sentence/validate_one_liner)"],
         ["story.key_facts (EN)", "facts_en: label = 'what' (<=12 words), value = value+unit or fact date or first number, original = verbatim quote"],
         ["story.what_happened (EN)", "one bullet per facts_en quote"],
         ["story.exam_qa (EN)", "filtered v2 Q&A for the story (HTML dropped, why-QA excluded, exactly 2 -- renovated-archive standard)"],
@@ -1603,6 +1916,7 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
         ["story.keywords", "headline content words (len>=4, stopwords removed, max 5)"],
         ["story.detail (EN)", "all facts_en quotes joined"],
         ["BN story.headline", "v2 headline, bn_sanitised (digits/months/Tk) -- NOT translated"],
+        ["BN story.one_liner", "first fact line as a complete gist sentence (never truncated; validated -- fact-line fragments and mixed-language salad RAISE instead of publishing; see gist_sentence/validate_one_liner)"],
         ["BN story.summary / exam_facts", "v2 fact_lines joined"],
         ["BN story.why_it_matters", "score-3: real [পটভূমি] line minus marker; else 'মনে রাখার তথ্য: <first fact line>'"],
         ["BN story.figures", "bn_sanitised EN figures"],
@@ -1626,6 +1940,33 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
         "exam_qa_recall": "BN exam_qa/recall_cards are derived from the v2 Bangla fact lines and the (mixed-language) v2 Q&A, sanitised. English words remain where v2 has no Bangla text; the validators only forbid Latin digits, English months, Tk and hyphen-suffixes, which the sanitiser removes.",
         "consequence": "In Bengali mode the user sees genuine Bangla for summary/exam_facts/figures/what_happened/detail, but exam_qa answers and key_fact labels may still read English where v2 never produced Bangla text. The items file (next run) narrows this to key_fact labels only.",
     }
+
+    # --- UI Directions stats (opt-in only) ---------------------------
+    # --emit-timeline-map-stats (default OFF): measure what the Living
+    # Timeline / Knowledge Map / connection-prompt features can feed on
+    # in this edition, and record it in the conversion report. The
+    # converter does NOT build timelines or maps -- those are written by
+    # the renovation/enrichment steps -- it only counts them, so this
+    # cannot change any story content or gate outcome.
+    if emit_timeline_map_stats:
+        per_story = [timeline_map_stats(s) for s in data["stories"]]
+        report["timeline_map_stats"] = {
+            "per_story": per_story,
+            "totals": {
+                "stories": len(per_story),
+                "multi_event_timelines": sum(
+                    1 for r in per_story if r["timeline_depth"] >= 3),
+                "anchor_only_timelines": sum(
+                    1 for r in per_story if r["timeline_depth"] <= 1),
+                "stories_with_map": sum(
+                    1 for r in per_story
+                    if r["knowledge_map_branches"] >= 5),
+                "connection_prompts": sum(
+                    r["connection_prompts"] for r in per_story),
+            },
+        }
+        log("timeline/map stats: "
+            f"{report['timeline_map_stats']['totals']}")
 
     # --- write staging files ----------------------------------------------
     staging_dir.mkdir(parents=True, exist_ok=True)
@@ -1682,6 +2023,27 @@ def render_report_md(report, data, stories_en, story_notes):
         lines.append("")
         lines.append(f"Exam facts: {s['exam_facts'][:400]}")
         lines.append("")
+    # UI Directions stats section (only when --emit-timeline-map-stats
+    # was passed; absent otherwise, so existing reports are unchanged).
+    if "timeline_map_stats" in report:
+        t = report["timeline_map_stats"]["totals"]
+        lines += ["## Timeline / knowledge-map feed (UI Directions)",
+                  "",
+                  f"- Stories: {t['stories']}; multi-event timelines "
+                  f"(3+ events): {t['multi_event_timelines']}; "
+                  f"anchor-only: {t['anchor_only_timelines']}.",
+                  f"- Stories with a 5+ branch knowledge map: "
+                  f"{t['stories_with_map']}.",
+                  f"- Connection prompts: {t['connection_prompts']}.",
+                  ""]
+        for r in report["timeline_map_stats"]["per_story"]:
+            lines.append(
+                f"- {r['id']}: timeline {r['timeline_depth']} events "
+                f"({r['timeline_events_with_why']} with why_bn), map "
+                f"{r['knowledge_map_branches']} nodes / "
+                f"{r['knowledge_map_edges']} edges, prompts "
+                f"{r['connection_prompts']}.")
+        lines += [""]
     lines += ["## Fields left empty",
               ""]
     for e in report["empty_fields"]:
@@ -1730,11 +2092,29 @@ def main(argv=None):
                          "(v2) to every story and set renovation_format "
                          "'learning-module-v2'. Default OFF -- the live "
                          "daily path never passes this flag.")
+    ap.add_argument("--concept-chains", action="store_true",
+                    help="opt-in ONLY: attach a concept_chain (2-4 nodes + "
+                         "quizzes, verified-only) to every story with a "
+                         "rich enough topic_gk. Requires --learning-modules "
+                         "(chains are built from it). Default OFF -- the "
+                         "live 08:00 daily path never passes this flag.")
+    ap.add_argument("--emit-timeline-map-stats", action="store_true",
+                    help="opt-in ONLY (UI Directions, 2026-11-26): emit "
+                         "timeline depth + knowledge-map branch counts + "
+                         "connection-prompt counts per story into the "
+                         "conversion report (report['timeline_map_stats']). "
+                         "Measurement only -- it counts fields the "
+                         "renovation/enrichment steps wrote and changes no "
+                         "story content. Default OFF; the live 08:00 daily "
+                         "path never passes it.")
     args = ap.parse_args(argv)
     run_dir = Path(args.run_dir) if args.run_dir else HERE / "runs" / args.date
     staging = Path(args.staging) if args.staging else run_dir / "app-format"
-    report, _data, _bn, _index = convert(args.date, run_dir, staging,
-                                         learning_modules=args.learning_modules)
+    report, _data, _bn, _index = convert(
+        args.date, run_dir, staging,
+        learning_modules=args.learning_modules,
+        emit_timeline_map_stats=args.emit_timeline_map_stats,
+        concept_chains_flag=args.concept_chains)
     failed = [c for c in report["self_checks"] if not c["ok"]]
     return 1 if failed else 0
 

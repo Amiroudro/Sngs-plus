@@ -1,12 +1,30 @@
-# Sarangsho Plus — Phase 2 Runbook
+# Nirjas — Phase 2 Runbook
 
 How to run one day, end to end. Read this before the first real run.
 
-## Daily schedule (SET — cron `sarangsho-plus-daily-engine`)
+## Environment — use the venv (reportlab vanishes otherwise)
+
+The VM resets the system Python between runs: `reportlab` was gone on
+both 24 and 25 Nov 2026 and crashed `publish.py --publish` at the PDF
+export (reinstalled by hand each morning). A durable venv now lives at
+`~/workspace/venvs/nirjas/` (outside the project tree, so it
+can never leak into a zip or a git push) with reportlab 5.1.1,
+openpyxl 3.1.5 and pillow 13.0.0. **Run every `publish.py` step — and
+any step that exports a PDF/XLSX, including the v2 export (it imports
+`export_pdf`/`export_xlsx` from v1 `publish.py`) — with the venv
+python:** `~/workspace/venvs/nirjas/bin/python publish.py
+--date YYYY-MM-DD --check` / `--publish`. Verified 25 Nov: the venv
+rebuilt the Edition 19 PDF byte-identical (32,277 B) to the published
+one. If the venv is ever missing, recreate it with `python3 -m venv
+~/workspace/venvs/nirjas && ~/workspace/venvs/nirjas/bin/pip
+install reportlab openpyxl pillow` — do not rely on a system
+`pip install`, it does not survive to the next run.
+
+## Daily schedule (SET — cron `nirjas-daily-engine`)
 
 - **08:00 Asia/Dhaka, daily** — the engine runs automatically
   (`run_daily.py`, first run Sun 8 Nov 08:00). **No manual paste is
-  needed.** Collection is fully automated by the Sarangsho Plus
+  needed.** Collection is fully automated by the Nirjas
   Collector (`tools/collector/collect.py`): Bing News RSS + Google
   News RSS + Prothom Alo English feed + editorial Bing routes for
   all five papers (added 2026-11-11, audit Fix 2) — all free, no API
@@ -68,7 +86,7 @@ Verified routes (full table: `tools/collector/ROUTES.md`):
   (latest Jun 2026), Dhaka Tribune /feed (404), New Age (403),
   Observer (unreachable), BSS (403). FE sitemap and Daily Star
   sitemap index are flaky from this VM and not relied on.
-- **Never used:** Sarangsho's own API; any paid API.
+- **Never used:** the original app's own API; any paid API.
 
 ## 1b. What the ranker does now (revised 2026-11-11, audit Fix 1)
 
@@ -99,7 +117,7 @@ body text (site navigation) with max-of-one keywords and broke
 ## 2. Run the engine (stops at the human gate)
 
 ```bash
-cd ~/workspace/sarangsho-plus/engine
+cd ~/workspace/nirjas/engine
 python3 run_daily.py --date YYYY-MM-DD --bodies
 ```
 
@@ -149,7 +167,7 @@ always correct); do not rewrite published history for it.
 
 ## 3. Claude Project step (the AI brain — free)
 
-1. Open the Claude Project (the English-daily one, or a Sarangsho
+1. Open the Claude Project (the English-daily one, or a Nirjas
    Plus project with the same instructions).
 2. Paste `runs/<date>/claude-prompt-<date>.md` **and** the articles
    file `runs/<date>/articles-<date>.json` (or paste the article
@@ -252,14 +270,14 @@ python3 db.py --status
 **After publishing, push the editions to the public GitHub Pages
 repo so the app fetches them automatically** (Rudro approved
 automatic updates 2026-11-12; the app's default index URL is
-https://amiroudro.github.io/sarangsho-plus-editions/editions/index.json):
+https://amiroudro.github.io/nirjas-editions/editions/index.json):
 
 ```bash
-python3 push_editions.py --message "Sarangsho Plus editions sync YYYY-MM-DD"
+python3 push_editions.py --message "Nirjas editions sync YYYY-MM-DD"
 ```
 
 The script mirrors `editions/` (EN files + `index.json`) and the
-Bengali overlays to `Amiroudro/sarangsho-plus-editions`. It never
+Bengali overlays to `Amiroudro/nirjas-editions`. It never
 blocks publishing: it always exits 0 and logs `PUSH OK` /
 `PUSH FAILED` to `push_editions.log` — report that line, do not
 retry silently, do not republish to fix a push. (The repo must

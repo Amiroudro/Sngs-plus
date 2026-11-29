@@ -1,8 +1,8 @@
-# Sarangsho Plus — v2 cron instructions (for the parent to apply)
+# Nirjas — v2 cron instructions (for the parent to apply)
 
 Written 2026-11-15 evening. **This file is instructions only — the cron
 was NOT edited by this task.** The parent applies the update below with
-`cron.update` (same job id `sarangsho-plus-daily-engine`).
+`cron.update` (same job id `nirjas-daily-engine`).
 
 ## WHEN to apply
 
@@ -30,7 +30,7 @@ day early.
   Edition 11 auto-publish too": the first-edition human gate was
   removed.)
 - (c) **Cron flip timed for Edition 11.** Daily 08:00 Asia/Dhaka,
-  unchanged; delivery to the Sarangsho Plus side chat, unchanged.
+  unchanged; delivery to the Nirjas side chat, unchanged.
 
 ## What changes vs the v1 body
 
@@ -53,25 +53,25 @@ day early.
 
 ## EXACT REPLACEMENT BODY (paste verbatim into cron.update)
 
-> Sarangsho Plus daily engine run (v2, from Edition 11, 2026-11-17).
+> Nirjas daily engine run (v2, from Edition 11, 2026-11-17).
 > Owner: Rudro. Goal: produce one new daily edition, working toward
 > 7 correct consecutive v2 editions (the v1 run closed at 7/7 —
 > TARGET REACHED, Editions 9–15 Nov 2026; the v2 count reset to 0 at
 > the first v2 edition, Edition 11 = v2 Day 1).
 >
 > Each run, for today's date in Asia/Dhaka:
-> 1. Check ~/workspace/sarangsho-plus/engine/paste/paste-YYYY-MM-DD.md
+> 1. Check ~/workspace/nirjas/engine/paste/paste-YYYY-MM-DD.md
 >    first — Rudro pastes important articles he read by 07:30. Use it
 >    as the paste fallback; never invent articles.
-> 2. Run the v2 engine: cd ~/workspace/sarangsho-plus/engine-v2 &&
+> 2. Run the v2 engine: cd ~/workspace/nirjas/engine-v2 &&
 >    python3 run_v2_daily.py --date YYYY-MM-DD
 >    This runs paste check → v2 run (Steps 1–10) → convert to app
 >    format (staging only) → export XLSX + PDF → gate → STOP. Exit 0
 >    at 15/15 ("ready for review"); exit 1 below 15/15. It never
 >    syncs and never publishes on its own. Follow
->    ~/workspace/sarangsho-plus/engine-v2/CONTRACTS.md (the 15-check
->    v2 gate), ~/workspace/sarangsho-plus/engine-v2/SWITCH_PLAN.md
->    and ~/workspace/sarangsho-plus/engine-v2/rules/RULES.md. Do NOT
+>    ~/workspace/nirjas/engine-v2/CONTRACTS.md (the 15-check
+>    v2 gate), ~/workspace/nirjas/engine-v2/SWITCH_PLAN.md
+>    and ~/workspace/nirjas/engine-v2/rules/RULES.md. Do NOT
 >    call any paid API; there is no key. Do NOT touch engine/ (v1) —
 >    it is FROZEN.
 > 3. GATE + PUBLISH RULE (v2, Rudro's rules 2026-11-15). The gate is
@@ -125,12 +125,12 @@ day early.
 >    as Amiroudro to upload the 3 changed files
 >    (editions/data-YYYY-MM-DD.json,
 >    app/assets/editions/bn-YYYY-MM-DD.json, editions/index.json)
->    to the editions/ folder of Amiroudro/sarangsho-plus-editions
+>    to the editions/ folder of Amiroudro/nirjas-editions
 >    via the GitHub web UI (Add file → Upload files), commit to
->    main with message "Sarangsho Plus Edition N (YYYY-MM-DD)
+>    main with message "Nirjas Edition N (YYYY-MM-DD)
 >    sync", then watch the Actions "pages build and deployment" run
 >    and verify the live index
->    https://amiroudro.github.io/sarangsho-plus-editions/editions/index.json
+>    https://amiroudro.github.io/nirjas-editions/editions/index.json
 >    serves the new edition (200, correct count,
 >    correct_consecutive — expect 1 for Edition 11, the v2 run).
 >    Note: run #1 (43097664534 attempt #2) is stuck "Queued" since
@@ -143,7 +143,7 @@ day early.
 >    sync is retried the next time Rudro is present.
 >    push_editions.py remains the fallback only when Rudro is
 >    present and asks for it.
-> 6. Report back to Rudro in this chat (the Sarangsho Plus side
+> 6. Report back to Rudro in this chat (the Nirjas side
 >    chat) with: collected/keep/maybe/reject counts, edition counts
 >    (stories/words/phrases/MCQs/revision), gate result (15/15) +
 >    longest-correct excl count, whether it auto-published or stopped
@@ -155,7 +155,7 @@ day early.
 > 7. If the v2 run itself fails (collection, decide, convert, or
 >    gate crash) before 10:00 Asia/Dhaka, fall back to v1 for that
 >    day: run the v1 engine per the old runbook
->    (~/workspace/sarangsho-plus/engine/PHASE2_RUNBOOK.md) and say
+>    (~/workspace/nirjas/engine/PHASE2_RUNBOOK.md) and say
 >    plainly in the side chat that the day fell back to v1 and why.
 >    After 10:00, do not start a v1 fallback — report the failure
 >    and stop. Do not edit ~/MEMORY.md in the run; observations go
@@ -163,16 +163,16 @@ day early.
 
 ## cron.update parameters (everything else unchanged)
 
-- id: `sarangsho-plus-daily-engine`
-- title: `Sarangsho Plus daily engine run` (unchanged)
+- id: `nirjas-daily-engine`
+- title: `Nirjas daily engine run` (unchanged)
 - schedule: daily, time `08:00:00`, timezone `Asia/Dhaka` (unchanged)
-- delivery: Sarangsho Plus side chat `ea4c0dab-0963-4d7e-a116-c0eab84ddfc3`
+- delivery: Nirjas side chat `ea4c0dab-0963-4d7e-a116-c0eab84ddfc3`
   (unchanged)
-- owner: `goal:sarangsho-plus-engine-and-reader` (unchanged)
+- owner: `goal:nirjas-engine-and-reader` (unchanged)
 - mode: `task`, enabled: `true` (unchanged)
 
 ## After applying
 
-Verify with `cron.view sarangsho-plus-daily-engine` that the body is
+Verify with `cron.view nirjas-daily-engine` that the body is
 the v2 body above and the next run is 17 Nov 08:00 Asia/Dhaka (the
 16 Nov run must already have fired on v1 before this is applied).

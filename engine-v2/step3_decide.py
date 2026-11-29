@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 3 — Decide (Sarangsho Plus engine v2).
+"""Step 3 — Decide (Nirjas engine v2).
 
 Deterministic decider: no LLM, no API, stdlib only. Reads the rubric,
 topics and lexicon from rules/RULES.md at runtime via rules_loader.py —
@@ -75,7 +75,7 @@ _RULES = load_rules() if load_rules else {"topics": {}, "topic_order": []}
 TOPICS = _RULES.get("topics", {}) or {}
 TOPIC_ORDER = _RULES.get("topic_order", []) or list(TOPICS)
 
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36 SarangshoPlus/2.0"
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36 Nirjas/2.0"
 
 # --- Rubric patterns (wording from RULES.md's RUBRIC / EDGE RULES) -------
 # Approval / decision verbs that turn a Strong headline hit into score 3.

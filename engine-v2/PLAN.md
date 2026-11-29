@@ -1,4 +1,4 @@
-# Sarangsho Plus Engine v2 — Rebuild Plan
+# Nirjas Engine v2 — Rebuild Plan
 
 **Goal (Rudro, 14 Nov 2026):** rebuild the news engine for Bangladeshi job-exam candidates (BCS, bank, other govt jobs), free tools only, one step at a time, each step tested before the next. The rubric, glossary and rules live in an editable text file inside the app so they can change without rebuilding.
 

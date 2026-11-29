@@ -1,4 +1,4 @@
-# Sarangsho Plus Engine v2 — Source Registry
+# Nirjas Engine v2 — Source Registry
 
 **Maintained registry, not a one-time list.** Last verified: **2026-11-15**
 (probe with the engine's own fetcher; see `tools/check_routes.py` for

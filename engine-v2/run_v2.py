@@ -406,7 +406,7 @@ def run(date, fresh=False):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Sarangsho Plus engine v2 dry run")
+    ap = argparse.ArgumentParser(description="Nirjas engine v2 dry run")
     ap.add_argument("--date", required=True, help="edition date YYYY-MM-DD")
     ap.add_argument("--fresh", action="store_true",
                     help="re-collect Step 1 instead of reusing the batch")

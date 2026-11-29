@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Shared helpers for the Sarangsho Plus engine v2 (Step 1+).
+"""Shared helpers for the Nirjas engine v2 (Step 1+).
 
 Stdlib only. No imports from v1 (engine/, tools/collector/) — logic
 here is adapted, not imported. Every helper is specified in
 CONTRACTS.md under "Shared helpers (common.py)".
 
-User-Agent: the SarangshoPlus UA is used for every fetch, so hosts
+User-Agent: the Nirjas UA is used for every fetch, so hosts
 see one consistent, identifiable crawler.
 """
 import html as _html
@@ -25,7 +25,7 @@ except Exception:  # pragma: no cover - zoneinfo data missing
     _DHAKA = timezone(timedelta(hours=6))
 
 UA_STRING = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-             "SarangshoPlus-Collector/2.0 (free daily news collector)")
+             "Nirjas-Collector/2.0 (free daily news collector)")
 UA = {"User-Agent": UA_STRING}
 
 _BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
@@ -49,7 +49,7 @@ ROBOTS_FETCH_FAILURES = {}
 
 
 def fetch(url, timeout=25):
-    """Fetch a URL as bytes with the SarangshoPlus UA. Raises on error.
+    """Fetch a URL as bytes with the Nirjas UA. Raises on error.
 
     Some servers (Daily Star) close the connection mid-read; the
     partial bytes are usually most of the page, so return those
@@ -321,7 +321,7 @@ def _robots_rules_for_host(host):
     # Applicable group: the longest agent token that is a prefix of
     # our UA product tokens, else "*". (Our UA has no named group on
     # any host checked, so "*" is what normally applies.)
-    ua_tokens = ["sarangshoplus-collector", "mozilla"]
+    ua_tokens = ["nirjasplus-collector", "mozilla"]
     best, best_len = None, -1
     for token, rules in groups:
         if token == "*":

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Push Sarangsho Plus published editions to the public GitHub Pages repo.
+"""Push Nirjas published editions to the public GitHub Pages repo.
 
 After an edition is published (editions/data-YYYY-MM-DD.json + updated
 editions/index.json), this script mirrors the full published set to
-Amiroudro/sarangsho-plus-editions so the app can fetch new editions
-itself from https://amiroudro.github.io/sarangsho-plus-editions/editions/index.json
+Amiroudro/nirjas-editions so the app can fetch new editions
+itself from https://amiroudro.github.io/nirjas-editions/editions/index.json
 
 Upload path: /opt/hatch/bin/github push-files (the GitHub connector's
 snapshot push; see /opt/hatch/connectors/github/references/snapshot-push.md).
@@ -23,9 +23,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent  # ~/workspace/sarangsho-plus
+ROOT = HERE.parent  # ~/workspace/nirjas
 OWNER = "Amiroudro"
-REPO = "sarangsho-plus-editions"
+REPO = "nirjas-editions"
 BRANCH = "main"
 GITHUB_CLI = "/opt/hatch/bin/github"
 
@@ -33,7 +33,7 @@ GITHUB_CLI = "/opt/hatch/bin/github"
 # lives adjacent: <staging>.muse-github-snapshot-sync.json
 STAGING = ROOT / "github-pages"
 SYNC_RECORD = Path(str(STAGING) + ".muse-github-snapshot-sync.json")
-MANIFEST = Path("/tmp/sarangsho-push-manifest")
+MANIFEST = Path("/tmp/nirjas-push-manifest")
 LOG = HERE / "push_editions.log"
 
 # Never upload credentials. These basenames are refused even if they
@@ -41,9 +41,9 @@ LOG = HERE / "push_editions.log"
 FORBIDDEN = {"sarangsho-plus-release.keystore", "keystore.properties"}
 FORBIDDEN_SUFFIXES = (".keystore", ".pem", ".key", ".p12", ".jks")
 
-README_TEXT = """# Sarangsho Plus — daily editions
+README_TEXT = """# Nirjas — daily editions
 
-Public feed for the Sarangsho Plus app's automatic updates.
+Public feed for the Nirjas app's automatic updates.
 `editions/index.json` lists every published edition; the app fetches it
 and downloads any edition newer than the ones bundled with it.
 
@@ -52,7 +52,7 @@ and downloads any edition newer than the ones bundled with it.
 - `editions/bn-YYYY-MM-DD.json` — Bengali overlay for the same date.
 - `editions/index.json` — the index the app reads.
 
-Published by the Sarangsho Plus daily engine. Human-reviewed before publish.
+Published by the Nirjas daily engine. Human-reviewed before publish.
 """
 
 
@@ -175,7 +175,7 @@ def push(paths, message):
 
 def main():
     dry_run = "--dry-run" in sys.argv
-    message = "Sarangsho Plus editions sync"
+    message = "Nirjas editions sync"
     if "--message" in sys.argv:
         i = sys.argv.index("--message")
         if i + 1 < len(sys.argv):

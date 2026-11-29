@@ -215,8 +215,8 @@ def export_pdf(draft, path):
     doc = SimpleDocTemplate(str(path), pagesize=A4,
                             leftMargin=2 * cm, rightMargin=2 * cm,
                             topMargin=2 * cm, bottomMargin=2 * cm,
-                            title=f"Sarangsho Plus — {draft['edition_date']}")
-    story = [Paragraph(f"Sarangsho Plus — Daily Edition {draft['edition_date']}", h1),
+                            title=f"Nirjas — {draft['edition_date']}")
+    story = [Paragraph(f"Nirjas — Daily Edition {draft['edition_date']}", h1),
              Paragraph(f"Coverage: {draft.get('coverage', '')}", body),
              Paragraph(f"Stories: {draft['counts'].get('stories')} | Words: "
                        f"{draft['counts'].get('words')} | Phrases: "

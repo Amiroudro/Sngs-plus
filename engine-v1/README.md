@@ -1,6 +1,6 @@
-# Sarangsho Plus — Phase 2 Daily Engine
+# Nirjas — Phase 2 Daily Engine
 
-Approved design: `~/workspace/sarangsho-plus/ENGINE_DESIGN.md` v1.0.
+Approved design: `~/workspace/nirjas/ENGINE_DESIGN.md` v1.0.
 Phase 2 = run Modules 1–6 for a new day end-to-end, with the human
 review gate. Target: **7 correct consecutive editions** before any
 charge (design §10). This is day 1 of 7.
@@ -9,7 +9,7 @@ charge (design §10). This is day 1 of 7.
 
 | Step | File | What it does |
 |---|---|---|
-| 1 Collect | `tools/collector/collect.py` (Sarangsho Plus Collector) | Bing News RSS (direct URLs) + Google News RSS (discovery) + Prothom Alo feed + editorial Bing routes (one path-qualified `site:` query per paper, tagged `editorial`). Fully automated, free, no paste needed; paste file is optional only. Freshness report per route. `--bodies` fetches article text from direct URLs. `collect.py --check` = freshness only; `--sources` = route list. Old `engine/collect.py` is superseded (kept for reproducibility of the 8 Nov proof run). |
+| 1 Collect | `tools/collector/collect.py` (Nirjas Collector) | Bing News RSS (direct URLs) + Google News RSS (discovery) + Prothom Alo feed + editorial Bing routes (one path-qualified `site:` query per paper, tagged `editorial`). Fully automated, free, no paste needed; paste file is optional only. Freshness report per route. `--bodies` fetches article text from direct URLs. `collect.py --check` = freshness only; `--sources` = route list. Old `engine/collect.py` is superseded (kept for reproducibility of the 8 Nov proof run). |
 | 2 Clean | `clean_rank.py` | Event grouping (same event in several papers = one story; figure-token matching + merge pass + outlet-suffix stripping). Boilerplate stripping of fetched bodies (`common.strip_boilerplate`) — raw body text is never scored. |
 | 3 Rank | `clean_rank.py` | 0–100, public weights: Bangladesh 30, importance 25, exam 25, novelty 10, credibility 10; penalties −10/−5/−20. Scores on title + RSS description + cleaned body; graded keyword counting (5/distinct hit, cap 25); tie-break (-score, -n_sources, -credibility, title). Hard skips (sport/entertainment/crime/accident/village fight/matrimonial) are recorded skips. 1 reserved editorial slot (score >=60 + exam_answerable, may stay empty). Quality floor 40 — thin day stays thin. Top ~15 kept; rest → borderline list |
 | 4 Summarise | `summarise_exam.py --prompt` | Generates the Claude Project prompt + pack template from the ranked events. Rules revised 2026-11-11: description + cleaned body to ~6,000 chars; mandatory causal-chain structure (lead + headline number → cause → numbers → consequence → exam hook); exam_facts must add >=2 new facts; attribution for opinion sources; no body → no summary; no Google-News-only story. |
@@ -37,7 +37,7 @@ python3 db.py --record runs/<date>
 ## Honest limits (proven by the 8 Nov proof run + the Collector verification, 2026-11-07)
 
 - **Collection is now fully automated — paste is optional.** The
-  Sarangsho Plus Collector (`tools/collector/`) uses Bing News RSS
+  Nirjas Collector (`tools/collector/`) uses Bing News RSS
   (direct publisher URLs), Google News RSS (discovery; its links are
   opaque redirects and no body can be fetched from them — verified),
   and Prothom Alo English /feed (fresh, direct). Verified 2026-11-07:
@@ -54,7 +54,7 @@ python3 db.py --record runs/<date>
 - **Prothom Alo's feed is a rolling top-10.** Stories drop off it
   within hours. The Collector's other routes cover for it.
 - **No paid API, no key.** The AI brain is Rudro's Claude Project
-  (free). `run_daily.py` never calls an API. Sarangsho's API is never
+  (free). `run_daily.py` never calls an API. Nirjas's API is never
   used.
 - **Never invent.** Collect drops stale items, Rank penalises
   single-source/press-release/outdated items, Import rejects source
@@ -101,6 +101,6 @@ engine/
   tracker.db                     # same, in SQLite
   README.md  PHASE2_RUNBOOK.md
 tools/collector/
-  collect.py  README.md  ROUTES.md   # Sarangsho Plus Collector (the collector)
+  collect.py  README.md  ROUTES.md   # Nirjas Collector (the collector)
 editions/data-YYYY-MM-DD.json    # published editions only (none yet)
 ```

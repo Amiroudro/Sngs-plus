@@ -66,7 +66,7 @@ def check(name, ok, detail=""):
 # Fixture: live Bing News RSS ("Bangladesh"), verbatim fact lines.
 # ---------------------------------------------------------------------------
 RSS_URL = "https://www.bing.com/news/search?q=Bangladesh&format=rss"
-UA = {"User-Agent": "Mozilla/5.0 SarangshoPlus/2.0 (test fixture)"}
+UA = {"User-Agent": "Mozilla/5.0 Nirjas/2.0 (test fixture)"}
 
 # Verbatim snapshot of the same feed, fetched 2026-11-14, used ONLY if
 # the live fetch fails. Titles/descriptions/pubDates copied as fetched.

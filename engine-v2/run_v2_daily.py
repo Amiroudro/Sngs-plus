@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""run_v2_daily — Sarangsho Plus engine v2 daily orchestrator.
+"""run_v2_daily — Nirjas engine v2 daily orchestrator.
 
 Thin orchestrator for one v2 edition day. It runs the v2 pipeline,
 converts the result to app format, runs the v2 publish gate, and
@@ -258,7 +258,7 @@ def print_report(date, *, paste_found, paste_count, stats, gate,
     what Rudro needs to do. Always states the tracker status and
     that browser sync is a separate step."""
     print("")
-    print(f"===== Sarangsho Plus v2 run report — {date} =====")
+    print(f"===== Nirjas v2 run report — {date} =====")
     print(f"Paste file: {'found' if paste_found else 'not found'}"
           + (f" ({paste_count} article(s))" if paste_found else
              " (optional-only; no paste file is normal)")
@@ -351,7 +351,7 @@ def try_publish(date, run_dir):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="Sarangsho Plus engine v2 daily orchestrator "
+        description="Nirjas engine v2 daily orchestrator "
                     "(stops at the human gate; never auto-publishes)")
     ap.add_argument("--date", default=None,
                     help="edition date YYYY-MM-DD (default: today Asia/Dhaka)")
@@ -466,9 +466,24 @@ def main(argv=None):
               f"{stats.get('page_items')} items")
 
         # ---- Step 3: convert to app format (staging only) -----------
+        # Renovation 2026-11-26: --learning-modules is now passed on
+        # the live path, so every new edition carries the 11-section
+        # learning_module (Editions 17-26 had none because this flag
+        # was off). GK comes only from rules/gk_knowledge.json or the
+        # per-section "যাচাই করা যায়নি" marker — never invented.
+        # The gate (check 15) still validates the module shape before
+        # anything publishes. This changes the code the 08:00 cron
+        # runs next; it does not run the cron now and does not publish
+        # anything by itself.
+        # NOTE (UI Directions, 2026-11-26): convert_to_app.py also has
+        # an opt-in --emit-timeline-map-stats flag that reports timeline
+        # depth + map branch counts + connection prompts per story.
+        # It is deliberately NOT passed here: it is measurement-only
+        # reporting for staged enrichment work, and the live daily path
+        # keeps its convert output byte-identical.
         rc, _ = run_cmd([sys.executable, str(CONVERT_SCRIPT),
                          "--date", date, "--run-dir", str(run_dir),
-                         "--staging", str(staging)],
+                         "--staging", str(staging), "--learning-modules"],
                         "convert (convert_to_app.py)")
         if rc != 0:
             print_report(date, paste_found=paste_found,

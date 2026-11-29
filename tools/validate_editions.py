@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sarangsho Plus edition validator (Phase 5).
+"""Nirjas edition validator (Phase 5).
 
 Run:  python3 tools/validate_editions.py
 
@@ -116,6 +116,11 @@ def info(msg):
 
 def word_count(text):
     return len([w for w in re.split(r"\s+", (text or "").strip()) if w])
+
+
+def sentence_count(text):
+    # Sentence-ending marks (. ? ! ।) at a word boundary or the end.
+    return len(re.findall(r"[.!?।](\s|$)", (text or "").strip()))
 
 
 def longest_letter(mcq):
@@ -338,10 +343,15 @@ def main():
                       "detail" not in s,
                       f"{day} {sid}: frozen new fields (HSC protection)")
             else:
+                # Gist rule (Rudro 2026-11-29, supersedes the <=20-word
+                # cap): 1-2 complete sentences, at most 45 words,
+                # carrying the full news statement very briefly.
                 check(isinstance(s.get("one_liner"), str) and
                       s.get("one_liner") and
-                      word_count(s["one_liner"]) <= 20,
-                      f"{day} {sid}: one_liner non-empty, <=20 words")
+                      "…" not in s["one_liner"] and
+                      word_count(s["one_liner"]) <= 45 and
+                      1 <= sentence_count(s["one_liner"]) <= 2,
+                      f"{day} {sid}: one_liner non-empty, 1-2 sentences, <=45 words")
                 check(isinstance(s.get("detail"), str) and s.get("detail"),
                       f"{day} {sid}: detail present")
                 check(isinstance(s.get("key_facts"), list) and

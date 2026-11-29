@@ -15,7 +15,7 @@ not a paid API — there is no API key in this repo and none is needed:
 
 (b) --import-pack reviewed-pack-<date>.json : validate + assemble a
     DRAFT edition JSON in the exact Edition 1 contract shape
-    (~/workspace/sarangsho-plus/data-2026-11-07.json). Checks:
+    (~/workspace/nirjas/data-2026-11-07.json). Checks:
     - every story has >=1 real http source URL, and every source URL
       appears in the collected articles (or the paste file);
     - words screened against all previous editions (no duplicates,
@@ -73,9 +73,15 @@ without the comparison that makes it meaningful, is incomplete.
    all and were written from the title alone.)
 3. STRUCTURE (mandatory, in order) — write the summary the way an
    exam answer would be written:
-   (a) the LEAD — who did what, WITH the article's headline number
-       (the one figure the article exists to report; e.g. graduate
-       unemployment up 119% in 8 years, 405,000 → 885,000);
+   (a) the LEAD — who did what, WITH the article's headline numbers
+       (the figures the article exists to report; e.g. graduate
+       unemployment up 119% in 8 years, 405,000 → 885,000), the
+       date, and the trigger — in 1-2 complete sentences, at most
+       45 words in total: the FULL news statement, very briefly.
+       A reader who reads ONLY the LEAD must know the whole news.
+       (2026-11-29, Rudro's rule — supersedes the old 20-word
+       first-sentence cap: a 20-word LEAD drops the numbers, the
+       date and the trigger, and the gist comes out empty.)
    (b) the CAUSE or context — WHY it happened, not just THAT it
        happened (e.g. merchants used Bangla QR as a free
        cash-withdrawal channel, so Bangladesh Bank announced
@@ -148,7 +154,7 @@ without the comparison that makes it meaningful, is incomplete.
 def make_prompt(day, events, articles):
     kept = events["kept"]
     slot = (events.get("editorial_slot") or {}).get("title")
-    lines = [f"# Sarangsho Plus — Edition {day} — Claude pack\n",
+    lines = [f"# Nirjas — Edition {day} — Claude pack\n",
              f"Coverage: from {coverage_label(day)}.\n",
              f"Kept events: {len(kept)} (ranked; fewer than 15 on a thin day "
              f"is correct — never pad with a weak story). Produce the pack "

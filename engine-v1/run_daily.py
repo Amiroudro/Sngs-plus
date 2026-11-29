@@ -2,7 +2,7 @@
 """run_daily.py — Phase 2 daily runner (ENGINE_DESIGN §5, Modules 1-6).
 
 One command, end to end, up to the human review gate:
-  1. tools/collector/collect.py (Sarangsho Plus Collector — Bing News
+  1. tools/collector/collect.py (Nirjas Collector — Bing News
      RSS + Google News RSS + Prothom Alo feed; fully automated, free,
      no paste needed; paste file is optional only)
   2. clean_rank.py (event grouping + 0-100 ranking, borderline list)
@@ -47,15 +47,15 @@ def main():
     args = ap.parse_args()
     day = args.date
     rundir = ENGINE / "runs" / day
-    print(f"[run_daily] Sarangsho Plus — Phase 2 daily run for {day}")
-    print("[run_daily] Collection is fully automated (Sarangsho Plus "
+    print(f"[run_daily] Nirjas — Phase 2 daily run for {day}")
+    print("[run_daily] Collection is fully automated (Nirjas "
           "Collector: Bing + Google News RSS + Prothom Alo feed). "
           "Paste file is optional only — nobody has to paste anything.")
     rc = 0
     rc |= run([COLLECTOR, "--date", day,
                *(
                    ["--bodies"] if args.bodies else []),
-               "--out", str(rundir)], "1. Collect (Sarangsho Plus Collector)")
+               "--out", str(rundir)], "1. Collect (Nirjas Collector)")
     rc |= run([ENGINE / "clean_rank.py", "--date", day,
                "--in", str(rundir)], "2-3. Clean + Rank")
     rc |= run([ENGINE / "summarise_exam.py", "--date", day, "--prompt",

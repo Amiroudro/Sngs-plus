@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sarangsho Plus — Phase 2 engine, shared helpers.
+"""Nirjas — Phase 2 engine, shared helpers.
 
 No API keys, no paid services, stdlib only (except exporters, which
 import openpyxl / reportlab lazily). Nothing here invents content:
@@ -12,13 +12,13 @@ from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent          # ~/workspace/sarangsho-plus/
+ROOT = Path(__file__).resolve().parent.parent          # ~/workspace/nirjas/
 ENGINE = Path(__file__).resolve().parent
 EDITIONS_DIR = ROOT / "editions"
 EDITION_1 = ROOT / "data-2026-11-07.json"
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    "SarangshoPlus-Engine/2.0 (daily edition collector)"}
+                    "Nirjas-Engine/2.0 (daily edition collector)"}
 
 # Design §5 Module 1 — v1 source list.
 SOURCES = [

@@ -247,7 +247,7 @@ brackets. Bengali digits in Bangla text.
   today's 20 words.
 
 ## Shared helpers (common.py)
-- `fetch(url, timeout)` / `fetch_text(url)` with the SarangshoPlus UA.
+- `fetch(url, timeout)` / `fetch_text(url)` with the Nirjas UA.
 - `clean_html(text)` → plain text.
 - `parse_pubdate(raw)` → aware datetime or None.
 - `norm_bangla(text)`: Unicode NFC, Bangla digits → English digits,

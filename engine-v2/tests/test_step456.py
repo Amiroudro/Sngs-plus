@@ -38,7 +38,7 @@ from step6_style import render_bangla  # noqa: E402
 
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36 "
-                   "SarangshoPlus/2.0"}
+                   "Nirjas/2.0"}
 TODAY = datetime.now(timezone.utc).date().isoformat()
 PUBLISHED = datetime.now(timezone.utc).isoformat()
 

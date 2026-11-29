@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic learning-module (v2) builder — Sarangsho Plus engine v2.
+"""Deterministic learning-module (v2) builder — Nirjas engine v2.
 
 Builds the per-story ``learning_module`` in the 11-section model of
 ``renovation/LEARNING_MODULE_MODEL_V2.md`` (confirmed by Rudro

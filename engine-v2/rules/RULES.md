@@ -1,4 +1,4 @@
-# Sarangsho Plus Engine v2 — RULES
+# Nirjas Engine v2 — RULES
 
 **Canonical copy.** This file is the engine's rules: rubric, topic list, decider
 lexicon, glossary and style rules. The engine reads it at runtime, so a rule

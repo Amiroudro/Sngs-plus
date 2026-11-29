@@ -1,4 +1,4 @@
-# Sarangsho Plus — Switch Plan: v1 → v2 (Edition 11, 2026-11-17)
+# Nirjas — Switch Plan: v1 → v2 (Edition 11, 2026-11-17)
 
 > **STATUS UPDATE — 2026-11-15 evening (Rudro, "teach them / other
 > thing do yourself").** The target moved: **Edition 10 (16 Nov)
@@ -50,19 +50,19 @@ Fallback; Edition 10 on 16 Nov runs on v1 regardless):
 ## 1. The cron file (exact file, current body)
 
 File:
-`~/workspace/goals/sarangsho-plus-engine-and-reader/crons/daily/sarangsho-plus-daily-engine__daily@08:00:00.md`
-— id `sarangsho-plus-daily-engine`, `schedule: kind daily, timezone
+`~/workspace/goals/nirjas-engine-and-reader/crons/daily/nirjas-daily-engine__daily@08:00:00.md`
+— id `nirjas-daily-engine`, `schedule: kind daily, timezone
 Asia/Dhaka, time 08:00:00`, `enabled: true`, owner
-`goal:sarangsho-plus-engine-and-reader`.
+`goal:nirjas-engine-and-reader`.
 
 Its current body (verified by reading the file 2026-11-15) runs v1:
-step 1 checks `~/workspace/sarangsho-plus/engine/paste/paste-YYYY-MM-DD.md`;
-step 2 runs `cd ~/workspace/sarangsho-plus/engine &&
+step 1 checks `~/workspace/nirjas/engine/paste/paste-YYYY-MM-DD.md`;
+step 2 runs `cd ~/workspace/nirjas/engine &&
 python3 run_daily.py --date YYYY-MM-DD --bodies`; step 4 contains the
 v1 AUTO-PUBLISH RULE (Rudro 2026-11-13 00:18: 17/17 + longest-correct
 ≤10/25 auto-publishes, reviewer `"auto-17/17"`); step 5 finishes the
 edition (BN overlay, index + tracker, app copy); step 6 syncs via the
-browser route to `Amiroudro/sarangsho-plus-editions`.
+browser route to `Amiroudro/nirjas-editions`.
 
 **The flip is an edit to that one file, and nothing else.** Replace
 steps 2–5 with the v2 run order in §3, replace the v1 auto-publish
@@ -91,7 +91,7 @@ promises a `paste` value that the collector cannot produce.
 
 By contrast v1 does read paste: `tools/collector/collect.py:386-415`,
 `read_paste_file(day)` opens `ENGINE/paste/paste-<day>.md`
-(`~/workspace/sarangsho-plus/engine/paste/paste-YYYY-MM-DD.md`),
+(`~/workspace/nirjas/engine/paste/paste-YYYY-MM-DD.md`),
 splits on `^## ` blocks, and takes `- URL:`, `- Source:`,
 `- Published:`, `- Note:` lines, emitting articles with
 `found_via: "paste"` and `summary` = note. The v1 format (runbook §1):
@@ -107,7 +107,7 @@ splits on `^## ` blocks, and takes `- URL:`, `- Source:`,
 **Exact paste step for the v2 run (once implemented):**
 1. By **07:30 Asia/Dhaka** on the edition date, Rudro may (optional
    only, never required) write
-   `~/workspace/sarangsho-plus/engine/paste/paste-2026-11-16.md` in
+   `~/workspace/nirjas/engine/paste/paste-2026-11-16.md` in
    the v1 format above. Same path, same format, same deadline as v1
    (cron step 1) — do not invent a new paste location.
 2. The v2 Step 1 collector merges it exactly as v1 does (articles
@@ -146,7 +146,7 @@ safer and the cron calls exactly one command either way.)
 `python3 run_daily.py --date YYYY-MM-DD --bodies`):**
 
 ```bash
-cd ~/workspace/sarangsho-plus/engine-v2 && python3 run_v2_daily.py --date YYYY-MM-DD
+cd ~/workspace/nirjas/engine-v2 && python3 run_v2_daily.py --date YYYY-MM-DD
 ```
 
 `--date` defaults to today (Asia/Dhaka) if omitted; the orchestrator
@@ -171,8 +171,8 @@ failed step runs):**
 | 6 | Publish (only with approval) | `python3 publish_v2.py --date <date> --publish` — copies converted file to `editions/` with `status: "published"`, sets `edition_day` from the date, flips the review file's status to `published` (v1 `publish.py --publish` does both of these; the v2 script must too — the Edition 8 tracker bug was exactly a review file left saying `draft`). XLSX/PDF exports: v1's `publish.py` exports both; whether Edition 10 needs them is an OPEN item for the converter worker (§8) — if they are not built, the run report must say so, not pretend they exist. | `editions/data-<date>.json` (published), `runs/<date>/published-<date>.json` |
 | 7 | Bengali overlay | Build `app/assets/editions/bn-<date>.json` from the published converted EN file, same as v1 cron step 5a: stories dict (at least `headline`/`summary`/`why_it_matters`/`exam_facts`/`key_people`/`figures`), mcqs dict `"1"`–`"25"` (`question`/`options`/`explanation`), correct letters unchanged, authentic newspaper Bengali, Bangla digits, figures/dates/names/money EXACT. Validate: shape asserts + number-token check (gate check 12). **If the BN build fails, STOP: do not sync, report plainly.** | `app/assets/editions/bn-<date>.json` |
 | 8 | Index + tracker (v2 terms) | (a) Update `editions/index.json` AND `app/assets/editions/index.json` identically: append the new entry (`edition_date`, `file`, `status: "published"`, `review` text, counts, `sources` = distinct story source URLs, `coverage` = the gate-verified label) and update `correct_consecutive_editions` per §8 (recommendation: reset — see below). (b) Update `runs/tracker.md` (row → Published, note "Correct v2 edition N/7"). (c) Tracker DB: **v1's `engine/db.py --record` CANNOT be reused unchanged** — it reads v1 run files (`articles-`, `events-`, `import-report-`, `review-` in `engine/runs/`, `db.py:36-66`) that a v2 run never produces. Either extend `db.py` with a v2-aware record path or record the v2 row by hand in `tracker.md` + a v2 note in `tracker.db`; decide before Edition 10 and write the choice here. | index.json ×2, tracker.md, tracker.db |
-| 9 | Sync | Browser route, same as v1 (cron step 6): browser task signed in as Amiroudro uploads the 3 changed files (`editions/data-<date>.json`, `app/assets/editions/bn-<date>.json`, `editions/index.json`) to `editions/` in `Amiroudro/sarangsho-plus-editions` via the GitHub web UI, commit `Sarangsho Plus Edition 10 (2026-11-16) sync`, watch the Actions pages-build run, verify the live index serves the new edition (200, correct count, correct_consecutive). Do NOT use `push_editions.py` in the run (connector push needs a fresh approval card each write). A failed sync NEVER blocks the local publish: the edition stays published locally and sync is retried when Rudro is present. | Live index verified |
-| 10 | Report | Report to Rudro in the Sarangsho Plus side chat: collected/keep/maybe/reject, page items, vocab, gate result `N/15` + longest-correct count, whether it published or stopped at the gate, live-site verification, links to run outputs, what is missing, what he needs to do. | Run report |
+| 9 | Sync | Browser route, same as v1 (cron step 6): browser task signed in as Amiroudro uploads the 3 changed files (`editions/data-<date>.json`, `app/assets/editions/bn-<date>.json`, `editions/index.json`) to `editions/` in `Amiroudro/nirjas-editions` via the GitHub web UI, commit `Nirjas Edition 10 (2026-11-16) sync`, watch the Actions pages-build run, verify the live index serves the new edition (200, correct count, correct_consecutive). Do NOT use `push_editions.py` in the run (connector push needs a fresh approval card each write). A failed sync NEVER blocks the local publish: the edition stays published locally and sync is retried when Rudro is present. | Live index verified |
+| 10 | Report | Report to Rudro in the Nirjas side chat: collected/keep/maybe/reject, page items, vocab, gate result `N/15` + longest-correct count, whether it published or stopped at the gate, live-site verification, links to run outputs, what is missing, what he needs to do. | Run report |
 
 **Coverage label (gate check 11, in the converter's hands):** v2 has
 no coverage function (`engine-v2/common.py` contains no coverage
@@ -300,7 +300,7 @@ recorded reason (gate check 13 passes); a thin-but-≥12 page.
    risks no edition at all that day; if it is after 10:00, prefer
    shipping nothing and saying so over rushing v1.
 2. Run the v1 day exactly as the (preserved) v1 cron body says:
-   `cd ~/workspace/sarangsho-plus/engine &&
+   `cd ~/workspace/nirjas/engine &&
    python3 run_daily.py --date YYYY-MM-DD --bodies`, Claude pack,
    `summarise_exam.py --import-pack`, `publish.py --check` (v1 17/17
    rule — the v1 auto-publish grant still applies to a v1 edition),
@@ -398,7 +398,7 @@ switch, and start a new v2 run with Edition 10 as v2 Day 1.**
 
 ## 11. Sources for every factual claim in this plan
 
-- Cron file + v1 auto-publish rule: `goals/sarangsho-plus-engine-and-reader/crons/daily/sarangsho-plus-daily-engine__daily@08:00:00.md`
+- Cron file + v1 auto-publish rule: `goals/nirjas-engine-and-reader/crons/daily/nirjas-daily-engine__daily@08:00:00.md`
   (steps 1, 2, 4, 5, 6 quoted in §1).
 - v1 run order + thin-day rule + resolver §2b: `engine/PHASE2_RUNBOOK.md`
   (§§1, 1b, 2, 2b, 4, 5, 6); v1 counts floor `MIN_STORIES = 12`,

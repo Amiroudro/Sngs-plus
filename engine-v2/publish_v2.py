@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2 publish gate + publish (Sarangsho Plus engine v2).
+"""v2 publish gate + publish (Nirjas engine v2).
 
 Implements the 15-check v2 publish gate from engine-v2/CONTRACTS.md
 ("V2 publish gate") and the publish step that runs only after a human
@@ -29,6 +29,20 @@ approval file exists.
               15/15 pass.
         There is NO code path that publishes without the approval
         file: no auto-publish, no --force, no fallback.
+
+  python3 publish_v2.py --publish --republish --date YYYY-MM-DD
+        Replace an ALREADY-PUBLISHED edition for this date with the
+        fixed staged files (2026-11-23: the first publish of
+        Edition 17 carried JSON-LD junk in the vocab layer; the fix
+        is a re-publish, not a new edition). Same guards as
+        --publish (approval file + 15/15 review) PLUS: refuses
+        unless the date is already published (index entry AND
+        editions/data-<date>.json both exist). The index entry is
+        updated IN PLACE (no duplicate entry, count NOT incremented),
+        no new tracker.md row is appended, and the staged data/bn/
+        exports replace the published files. Plain --publish still
+        refuses an already-published date, so an accidental second
+        publish cannot happen.
 
 Stdlib only. Never imports v1 (engine/, tools/) -- the v1 coverage
 formula, the build_bn.py number-token rule and the check_data.py
@@ -986,7 +1000,7 @@ def _refuse(msg):
     return 1
 
 
-def _v2_run_counter(live_index):
+def _v2_run_counter(live_index, republish=False):
     """v2 tracker reset (Rudro 2026-11-15, delegated).
 
     The v1 run closed at 7/7 (Editions 9-15 Nov 2026). The count
@@ -995,11 +1009,17 @@ def _v2_run_counter(live_index):
     First v2 edition = no entry in the live index whose review
     starts with "v2 gate" (every v2 publish writes that review
     text). Returns (is_first_v2, new_count, correct_rule).
+
+    A re-publish (republish=True) does NOT increment: the edition
+    is already counted, so the count stays where it is.
     """
     is_first_v2 = not any(
         str(e.get("review", "")).startswith("v2 gate")
         for e in live_index.get("editions", []))
-    if is_first_v2:
+    if republish:
+        is_first_v2 = False
+        new_count = live_index.get("correct_consecutive_editions") or 0
+    elif is_first_v2:
         new_count = 1
     else:
         new_count = (live_index.get("correct_consecutive_editions") or 0) + 1
@@ -1014,7 +1034,7 @@ def _v2_run_counter(live_index):
 
 
 def run_publish(date_str, run_dir, staging_dir, editions_dir,
-                app_editions_dir, tracker_md):
+                app_editions_dir, tracker_md, republish=False):
     run_dir = Path(run_dir)
     staging_dir = Path(staging_dir)
     editions_dir = Path(editions_dir)
@@ -1076,12 +1096,21 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
                        "app/assets/editions/. Nothing written.")
     live_index = load_json(live_index_path)
     app_index = load_json(app_index_path)
-    if any(e.get("edition_date") == date_str for e in live_index.get("editions", [])):
+    already_published = any(
+        e.get("edition_date") == date_str
+        for e in live_index.get("editions", []))
+    data_exists = (editions_dir / f"data-{date_str}.json").exists()
+    if (already_published or data_exists) and not republish:
         return _refuse(f"editions/index.json already has an entry for "
-                       f"{date_str} -- refusing to publish twice. Nothing written.")
-    if (editions_dir / f"data-{date_str}.json").exists():
-        return _refuse(f"editions/data-{date_str}.json already exists. "
-                       "Nothing written.")
+                       f"{date_str} -- refusing to publish twice. "
+                       f"Nothing written. (Use --publish --republish "
+                       f"for a deliberate, approved re-publish of the "
+                       f"same date.)")
+    if republish and not (already_published and data_exists):
+        return _refuse(f"--republish requested but {date_str} is not "
+                       f"published yet (index entry: "
+                       f"{already_published}, data file: {data_exists}) "
+                       f"-- use plain --publish. Nothing written.")
     if not tracker_md.exists():
         return _refuse(f"tracker file missing: {tracker_md}. Nothing written.")
     edition = None
@@ -1132,7 +1161,8 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
             u = src.get("url", "")
             if u and u not in src_urls:
                 src_urls.append(u)
-    is_first_v2, new_count, v2_rule = _v2_run_counter(live_index)
+    is_first_v2, new_count, v2_rule = _v2_run_counter(live_index,
+                                                     republish=republish)
     staged_entry = None
     for e in staged_index.get("editions", []):
         if e.get("edition_date") == date_str:
@@ -1165,49 +1195,66 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
             f"{reviewer}. {counts.get('stories')} stories, {counts.get('words')} "
             f"words, {counts.get('phrases')} phrases, {counts.get('mcqs')} MCQs. "
             f"Correct v2 edition {new_count} in a row (v2 run {new_count}/7).")
+    if republish:
+        staged_entry["review"] += (
+            " Re-published after the vocab-layer fix (same gate 15/15); "
+            "count unchanged.")
     for idx_path in (live_index_path, app_index_path):
         idx = load_json(idx_path)
-        idx["editions"].append(dict(staged_entry))
+        if republish:
+            # Update the existing entry in place: no duplicate entry,
+            # no count increment.
+            pos = next(i for i, e in enumerate(idx["editions"])
+                       if e.get("edition_date") == date_str)
+            idx["editions"][pos] = dict(staged_entry)
+        else:
+            idx["editions"].append(dict(staged_entry))
         idx["correct_consecutive_editions"] = new_count
         idx["correct_rule"] = v2_rule
         save_json(idx_path, idx)
-    log("appended index entry to editions/index.json and "
+    log("index entry written to editions/index.json and "
         "app/assets/editions/index.json (identical); "
         f"correct_consecutive_editions set to {new_count} "
-        f"({'first v2 edition, reset from v1 7/7' if is_first_v2 else 'v2 run +1'})")
+        f"({'re-publish, count unchanged' if republish else 'first v2 edition, reset from v1 7/7' if is_first_v2 else 'v2 run +1'})")
 
-    # Tracker.md: append a row to the forward proof run table, before the
-    # "Correct consecutive editions so far" line.
+    # Tracker.md: a first publish appends a row to the forward proof
+    # run table, before the "Correct consecutive editions so far" line.
+    # A re-publish appends nothing: the row for this date already
+    # exists and the count is unchanged.
     stats = (edition or {}).get("stats", {}) or {}
     decisions = stats.get("decisions", {}) or {}
-    n_table = sum(1 for ln in tracker_md.read_text(encoding="utf-8").splitlines()
-                  if re.match(r"^\| \d+ \|", ln))
-    row = (f"| {n_table + 1} | {date_str} | {stats.get('collected', '')} | "
-           f"{stats.get('collected', '')} | {decisions.get('keep', '')} | "
-           f"{decisions.get('maybe', '')} | {counts.get('stories', '')}/"
-           f"{counts.get('stories', '')} | {counts.get('words', '')}/"
-           f"{counts.get('words', '')} | {counts.get('phrases', '')}/"
-           f"{counts.get('phrases', '')} | {counts.get('mcqs', '')}/"
-           f"{counts.get('mcqs', '')} | 15/15 | **Published** | v2 edition "
-           f"(engine v2). Gate 15/15, approved by {reviewer}. "
-           f"Events = collected (v2 has no separate event step); Kept = "
-           f"Step 3 keep, Borderline = Step 3 maybe. Correct v2 edition "
-           f"{new_count}/7"
-           f"{' (first v2 edition; tracker reset to 0 at this edition)' if is_first_v2 else ''}. |")
-    lines = tracker_md.read_text(encoding="utf-8").splitlines()
-    anchor = next((i for i, ln in enumerate(lines)
-                   if ln.startswith("**Correct consecutive editions so far:")),
-                  len(lines))
-    lines.insert(anchor, row)
-    # Update the running count line to the new v2 count.
-    for i, ln in enumerate(lines):
-        if ln.startswith("**Correct consecutive editions so far:"):
-            lines[i] = (f"**Correct consecutive editions so far: "
-                        f"{new_count} / 7.**")
-            break
-    tracker_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    log(f"appended tracker.md row #{n_table + 1} (Published); v2 "
-        f"correct-consecutive count now {new_count} / 7")
+    if republish:
+        log("re-publish: tracker.md untouched (row for this date "
+            "already exists; count unchanged)")
+    else:
+        n_table = sum(1 for ln in tracker_md.read_text(encoding="utf-8").splitlines()
+                      if re.match(r"^\| \d+ \|", ln))
+        row = (f"| {n_table + 1} | {date_str} | {stats.get('collected', '')} | "
+               f"{stats.get('collected', '')} | {decisions.get('keep', '')} | "
+               f"{decisions.get('maybe', '')} | {counts.get('stories', '')}/"
+               f"{counts.get('stories', '')} | {counts.get('words', '')}/"
+               f"{counts.get('words', '')} | {counts.get('phrases', '')}/"
+               f"{counts.get('phrases', '')} | {counts.get('mcqs', '')}/"
+               f"{counts.get('mcqs', '')} | 15/15 | **Published** | v2 edition "
+               f"(engine v2). Gate 15/15, approved by {reviewer}. "
+               f"Events = collected (v2 has no separate event step); Kept = "
+               f"Step 3 keep, Borderline = Step 3 maybe. Correct v2 edition "
+               f"{new_count}/7"
+               f"{' (first v2 edition; tracker reset to 0 at this edition)' if is_first_v2 else ''}. |")
+        lines = tracker_md.read_text(encoding="utf-8").splitlines()
+        anchor = next((i for i, ln in enumerate(lines)
+                       if ln.startswith("**Correct consecutive editions so far:")),
+                      len(lines))
+        lines.insert(anchor, row)
+        # Update the running count line to the new v2 count.
+        for i, ln in enumerate(lines):
+            if ln.startswith("**Correct consecutive editions so far:"):
+                lines[i] = (f"**Correct consecutive editions so far: "
+                            f"{new_count} / 7.**")
+                break
+        tracker_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        log(f"appended tracker.md row #{n_table + 1} (Published); v2 "
+            f"correct-consecutive count now {new_count} / 7")
 
     # Published snapshot + review status flip (Edition 8 lesson: a review
     # file left saying draft hides the publish from the tracker).
@@ -1241,10 +1288,11 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
     log("tracker.db recording remains manual -- engine/db.py and "
         "tracker.db were not touched")
 
-    print(f"[publish-v2] PUBLISHED {date_str} (v2) -> editions/data-{date_str}.json")
+    print(f"[publish-v2] {'RE-PUBLISHED' if republish else 'PUBLISHED'} "
+          f"{date_str} (v2) -> editions/data-{date_str}.json")
     print(f"[publish-v2] gate 15/15, approved by {reviewer}; "
           f"v2 correct-consecutive count set to {new_count} / 7 "
-          f"({'first v2 edition' if is_first_v2 else 'v2 run +1'})")
+          f"({'re-publish, count unchanged' if republish else 'first v2 edition' if is_first_v2 else 'v2 run +1'})")
     if not exports:
         print("[publish-v2] note: no xlsx/pdf exports were staged, so none "
               "were copied")
@@ -1253,18 +1301,22 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="v2 publish gate + publish (Sarangsho Plus engine v2).")
+        description="v2 publish gate + publish (Nirjas engine v2).")
     ap.add_argument("--date", required=True, help="edition date YYYY-MM-DD")
     ap.add_argument("--check", action="store_true", help="run the 15-check gate")
     ap.add_argument("--publish", action="store_true", help="publish after approval + 15/15 gate")
+    ap.add_argument("--republish", action="store_true",
+                    help="with --publish: replace an already-published "
+                         "edition for this date (index entry updated in "
+                         "place, count unchanged, no new tracker row)")
     ap.add_argument("--run-dir", default="",
                     help="v2 run dir (default engine-v2/runs/<date>)")
     ap.add_argument("--staging-dir", default="",
                     help="staging dir (default <run-dir>/app-format)")
     ap.add_argument("--editions-dir", default="",
-                    help="live editions dir (default ~/workspace/sarangsho-plus/editions/)")
+                    help="live editions dir (default ~/workspace/nirjas/editions/)")
     ap.add_argument("--app-editions-dir", default="",
-                    help="app asset editions dir (default ~/workspace/sarangsho-plus/app/assets/editions/)")
+                    help="app asset editions dir (default ~/workspace/nirjas/app/assets/editions/)")
     ap.add_argument("--tracker-md", default="",
                     help="tracker.md path (default engine-v2/runs/tracker.md)")
     args = ap.parse_args(argv)
@@ -1276,13 +1328,16 @@ def main(argv=None):
     staging = Path(args.staging_dir) if args.staging_dir else run_dir / "app-format"
     if args.check and args.publish:
         ap.error("use --check or --publish, not both")
+    if args.republish and not args.publish:
+        ap.error("--republish needs --publish")
     if args.check:
         return run_check(args.date, run_dir, staging)
     if args.publish:
         editions = Path(args.editions_dir) if args.editions_dir else EDITIONS_DIR
         app_ed = Path(args.app_editions_dir) if args.app_editions_dir else APP_EDITIONS_DIR
         tracker = Path(args.tracker_md) if args.tracker_md else TRACKER_MD
-        return run_publish(args.date, run_dir, staging, editions, app_ed, tracker)
+        return run_publish(args.date, run_dir, staging, editions, app_ed,
+                           tracker, republish=args.republish)
     ap.error("need --check or --publish")
 
 

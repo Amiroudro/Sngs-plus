@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 8 — Questions (Sarangsho Plus engine v2).
+"""Step 8 — Questions (Nirjas engine v2).
 
 ``questions_for_item(item)`` -> {"qa": [...], "mcq": [...]}.
 
@@ -254,6 +254,49 @@ def _distractors(fact, topic):
     return []
 
 
+
+_NUMBER_TOKEN_RE = re.compile(r"[0-9\u09E6-\u09EF][0-9\u09E6-\u09EF,]*(?:\.[0-9\u09E6-\u09EF]+)?")
+
+
+def _blank_number_in_quote(quote, value):
+    """Replace the single number token in ``quote`` equal to ``value``
+    with ``______``. Returns the blanked quote, or None when the value
+    is absent from the quote or occurs more than once (ambiguous --
+    the MCQ must be dropped, never guessed). The original quote text
+    is preserved, so Bangla digits and wording stay as printed."""
+    try:
+        target = float(_norm(value).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+    hits = []
+    for m in _NUMBER_TOKEN_RE.finditer(quote or ""):
+        try:
+            num = float(_norm(m.group(0)).replace(",", ""))
+        except ValueError:
+            continue
+        if num == target:
+            hits.append(m)
+    if len(hits) != 1:
+        return None
+    h = hits[0]
+    return quote[:h.start()] + "______" + quote[h.end():]
+
+
+def _cloze_stem(fact):
+    """Complete-sentence stem for a number fact: the fact's own source
+    quote with the tested number blanked out, plus a short prompt.
+    Answers, options and keys are untouched. Returns None when the
+    number cannot be blanked unambiguously (caller drops the MCQ)."""
+    quote = (fact.get("quote") or "").strip()
+    blanked = _blank_number_in_quote(quote, fact.get("value", ""))
+    if not blanked:
+        return None
+    prompt = ("\u2014 \u09b6\u09c2\u09a8\u09cd\u09af\u09b8\u09cd\u09a5\u09be\u09a8\u09c7 \u0995\u09cb\u09a8 \u09b8\u0982\u0996\u09cd\u09af\u09be\u099f\u09bf \u09ac\u09b8\u09ac\u09c7?"
+              if re.search(r"[\u0980-\u09FF]", blanked)
+              else " \u2014 Which number goes in the blank?")
+    return f"{blanked}{prompt}"
+
+
 def _stem_for(fact):
     """Open-question stem for a fact, with the year / 'as of' date for
     time-sensitive facts. Never a negative stem."""
@@ -261,7 +304,13 @@ def _stem_for(fact):
     kind = _fact_type(fact.get("value", ""))
     date = (fact.get("date") or "").strip()
     if kind == "number":
-        stem = f"{what} কত?"
+        # Cloze stem (Rudro 2026-11-22): the old "{what} কত?" stem was a
+        # truncated fact-line fragment -- unanswerable as printed, and it
+        # broke all 13 Current Affairs MCQs in Editions 15 and 16. The
+        # blanked source quote is a complete, answerable sentence; the
+        # tested number, options and key are unchanged. None means the
+        # number cannot be blanked unambiguously: the caller drops it.
+        return _cloze_stem(fact)
     elif kind == "date":
         year = _norm(fact["value"]).strip()[:4]
         stem = f"{what} কবে? ({year} সালের তথ্য অনুযায়ী)"
@@ -353,7 +402,14 @@ def _build_mcq(item, fact, num):
     if not quote or not _quote_ok(quote, source_text):
         return None
     stem = _stem_for(fact)
-    if _stem_is_negative(stem):
+    if stem is None:
+        return None
+    # Negative-stem guard applies to written stems only. A cloze stem
+    # is a source quote + "Which number goes in the blank?" -- the
+    # question itself is never negative, even when the quoted sentence
+    # contains "not" / "never" ("could not go to sea", "is not
+    # guaranteed"). Checking the whole quote would drop good MCQs.
+    if "______" not in stem and _stem_is_negative(stem):
         return None
     distractors = _distractors(fact, topic)
     if len(distractors) < 3:
@@ -418,6 +474,8 @@ def questions_for_item(item):
         if not fact["what"]:
             continue
         stem = _stem_for(fact)
+        if stem is None:
+            continue
         answer = fact["value"]
         if fact["unit"]:
             answer = f"{answer} {fact['unit']}"

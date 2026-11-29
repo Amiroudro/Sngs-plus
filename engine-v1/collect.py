@@ -2,7 +2,7 @@
 """Module 1 — Collect (ENGINE_DESIGN §5). SUPERSEDED 2026-11-07.
 
 This file is kept for reproducibility of the 8 Nov 2026 proof run
-only. The daily engine now collects with the Sarangsho Plus Collector
+only. The daily engine now collects with the Nirjas Collector
 at tools/collector/collect.py (run_daily.py calls that instead):
 fully automated, free, no paste needed — Bing News RSS (direct
 publisher URLs) + Google News RSS (discovery) + Prothom Alo feed,
