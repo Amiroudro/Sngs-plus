@@ -396,10 +396,7 @@ void main() {
       expect(module.examNotes!.bullets, ['পুরোনো নোট।']);
     });
 
-    test('every story in all 16 converted v2 files parses',
-        skip: !Directory('../renovated-editions').existsSync()
-            ? 'generated renovated-editions fixtures are not checked into this repository'
-            : false, () {
+    test('every story in all 16 converted v2 files parses', () {
       var stories = 0;
       for (var day = 1; day <= 16; day++) {
         final dd = day.toString().padLeft(2, '0');
@@ -433,12 +430,12 @@ void main() {
         }
       }
       expect(stories, 225);
-    });
+    }, skip: !Directory('../renovated-editions').existsSync()
+        ? 'generated renovated-editions fixtures are not checked into this repository'
+        : null);
 
     test('converted v2 shape: sections are list-or-marker, never invented',
-        skip: !Directory('../renovated-editions').existsSync()
-            ? 'generated renovated-editions fixtures are not checked into this repository'
-            : false, () {
+        () {
       // Institutions / extra knowledge / topic GK are a list, an
       // empty list (section omitted), or the unverified-marker
       // string — never anything else. 60 stories carry an empty
@@ -478,7 +475,9 @@ void main() {
       expect(emptyInstitutions, 60);
       expect(emptyExtra, 2);
       expect(markers, greaterThan(0));
-    });
+    }, skip: !Directory('../renovated-editions').existsSync()
+        ? 'generated renovated-editions fixtures are not checked into this repository'
+        : null);
   });
 
   group('story screen — v2 fixture', () {
