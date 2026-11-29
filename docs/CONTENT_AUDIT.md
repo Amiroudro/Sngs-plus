@@ -1,6 +1,6 @@
 # Existing content audit
 
-**Repository:** `Amiroudro/Sngs-plus`  
+**Repository:** `Amiroudro/nirjas`  
 **Branch inspected:** `main`  
 **Audit date:** 15 November 2026
 
