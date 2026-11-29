@@ -129,7 +129,7 @@ def scratch_trees(tmp):
 def test_gate_reproduction():
     print("== 1. gate reproduction on a scratch copy of runs/2026-11-15 ==")
     live_review = LIVE_RUN / f"review-v2-{DATE}.json"
-    before = sha(live_review)
+    before = sha(live_review) if live_review.exists() else None
     with tempfile.TemporaryDirectory(prefix="v2-pub-test-") as tmp:
         tmp = Path(tmp)
         run_dir = scratch_run_dir(tmp)
@@ -182,8 +182,8 @@ def test_gate_reproduction():
               "all 15 checks pass")
         check("READY" in review["verdict"], "verdict is READY")
         check("15/15 pass" in proc.stdout, "--check prints the 15/15 tally")
-    after = sha(live_review)
-    check(before == after, "live runs/2026-11-15/review-v2 file untouched")
+    after = sha(live_review) if live_review.exists() else None
+    check(before == after, "live runs/2026-11-15/review-v2 file unchanged (including absent state)")
 
 
 def _publish_args(tmp, run_dir, ed, app_ed, tracker):
