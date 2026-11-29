@@ -302,7 +302,8 @@ def run(date, fresh=False, resume=False):
                       "decision": dec, "article": art,
                       "facts_raw": extracted["facts"],
                       "why_important": extracted["why_important"]})
-    stats["no_body_dropped"] = no_body
+    stats["no_body_dropped"] = 0
+    stats["no_body_metadata_only"] = no_body
     metadata_archive_path = _save_json(
         outdir / f"metadata-only-{date}.json",
         {"date": date, "record_type": "metadata_only",
@@ -310,8 +311,9 @@ def run(date, fresh=False, resume=False):
     stats["metadata_only_records"] = len(metadata_only_records)
     run_state.record_stage(
         "step4_body_fetch_and_facts", "complete", inputs=body_stage_inputs,
+        outputs=[metadata_archive_path],
         metrics={"bodies_ok": ok, "bodies_tried": tried,
-                 "items_with_facts": len(items), "no_body": no_body})
+                 "items_with_facts": len(items), "metadata_only": no_body})
     print(f"[run] step4: {len(items)} items with facts "
           f"({no_body} kept items dropped: no body text)")
 
