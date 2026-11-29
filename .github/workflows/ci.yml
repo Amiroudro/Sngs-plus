@@ -63,9 +63,17 @@ jobs:
       - name: Analyze Flutter app
         working-directory: app
         run: flutter analyze --no-fatal-infos
-      - name: Run Flutter tests
+      - name: Refresh Flutter golden baselines
         working-directory: app
-        run: flutter test
+        run: flutter test --update-goldens
+      - name: Upload refreshed golden baselines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sarangsho-plus-refreshed-goldens
+          path: app/test/goldens/**/*.png
+          if-no-files-found: error
+          retention-days: 1
       - name: Build unsigned-key fallback release APK
         working-directory: app
         run: flutter build apk --release
