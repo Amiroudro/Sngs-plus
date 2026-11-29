@@ -47,7 +47,8 @@ def export_registry(db_path, registry_path=None, write=False, routes_path=None):
             "metadata_evidence", "page_metadata_status", "page_metadata_scope",
             "page_metadata_evidence", "automated_processing_status",
             "automated_processing_scope", "automated_processing_evidence",
-            "review_due_at", "rights_status", "licence_scope",
+            "review_due_at", "metadata_fields_json", "page_metadata_fields_json",
+            "automated_processing_uses_json", "rights_status", "licence_scope",
             "permission_evidence", "reviewed_at", "expires_at"
         }
         missing = required - columns
@@ -122,6 +123,19 @@ def export_registry(db_path, registry_path=None, write=False, routes_path=None):
         record["automated_processing_status"] = processing_status or "pending"
         record["automated_processing_scope"] = row["automated_processing_scope"] or ""
         record["automated_processing_evidence"] = row["automated_processing_evidence"] or ""
+        try:
+            metadata_fields = json.loads(row["metadata_fields_json"] or "[]")
+            page_fields = json.loads(row["page_metadata_fields_json"] or "[]")
+            processing_uses = json.loads(row["automated_processing_uses_json"] or "[]")
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"invalid machine-readable rights grant for {key}: {exc}")
+        if not all(isinstance(value, list) and all(
+                isinstance(item, str) for item in value)
+                for value in (metadata_fields, page_fields, processing_uses)):
+            raise RuntimeError(f"rights grants must be JSON string arrays for {key}")
+        record["metadata_fields"] = metadata_fields
+        record["page_metadata_fields"] = page_fields
+        record["automated_processing_uses"] = processing_uses
         record["body_status"] = "licensed" if rights_status == "licensed" else "not_permitted"
         record["body_scope"] = row["licence_scope"] or ""
         record["body_evidence"] = row["permission_evidence"] or ""
