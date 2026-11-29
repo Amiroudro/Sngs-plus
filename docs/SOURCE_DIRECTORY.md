@@ -1,6 +1,6 @@
 # Bangladesh newspaper source directory
 
-**Purpose:** Candidate discovery list for Sarangsho Plus collection.  
+**Purpose:** Candidate discovery list for Nirjas collection.  
 **Status:** Candidate directory only. None of these 50 entries is automatically considered a verified live feed or an enabled collector route.
 
 **16 Nov 2026 follow-up:** domain leads now exist for all 50 candidates, including Sonali Sangbad (`sonalisangbad.com`). This closes the domain-discovery gap only. The leads are not proof of publisher-controlled ownership, live feed availability or permission. The machine-readable rights registry still contains 55 host records (including separate Prothom Alo Bangla/English hosts and BSS/UNB); metadata/page-metadata rights remain pending; automated-processing rights are pending or restricted for flagged sources; all article-body rights remain not permitted. See [SOURCE_FEED_AUDIT_2026-11-16.md](SOURCE_FEED_AUDIT_2026-11-16.md) and [engine-v2/state/source_rights.json](../engine-v2/state/source_rights.json).
