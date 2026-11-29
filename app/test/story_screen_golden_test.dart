@@ -265,6 +265,7 @@ class _MockImageClient implements HttpClient {
 
 void main() {
   setUpAll(() async {
+    await loadAppFonts();
     SharedPreferences.setMockInitialValues({});
     sharedState = AppState();
     await sharedState.init();
