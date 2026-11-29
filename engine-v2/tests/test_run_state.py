@@ -120,6 +120,25 @@ class RunStateTests(unittest.TestCase):
             changed = {"date": "2026-11-29", "rights_ledger_sha256": "approved-v2"}
             self.assertFalse(state.reusable("collect", changed))
 
+    def test_daily_manifest_covers_nested_exports_and_excludes_runtime_state(self):
+        sys.path.insert(0, str(ENGINE))
+        import run_v2_daily
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staged = root / "app-format"
+            staged.mkdir()
+            (staged / "data-2026-11-29.json").write_text('{"edition":1}', encoding="utf-8")
+            (staged / "edition-2026-11-29.pdf").write_bytes(b"%PDF-test")
+            (root / "run-state.json").write_text("{}", encoding="utf-8")
+            (root / ".run.lock").write_text("{}", encoding="utf-8")
+            path, manifest = run_v2_daily.write_edition_manifest(root, "2026-11-29")
+            names = {entry["path"] for entry in manifest["artifacts"]}
+            self.assertIn("app-format/data-2026-11-29.json", names)
+            self.assertIn("app-format/edition-2026-11-29.pdf", names)
+            self.assertNotIn("run-state.json", names)
+            self.assertNotIn(".run.lock", names)
+            self.assertTrue(path.is_file())
+
     def test_invalid_status_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = run_state.RunState(tmp)
