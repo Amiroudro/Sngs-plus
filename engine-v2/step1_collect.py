@@ -132,6 +132,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+import rights_registry  # noqa: E402
 
 VERSION = "2.3.0"
 BASE = Path(__file__).resolve().parent
@@ -507,9 +508,26 @@ def _fetch_route(url, name, report, method, state):
     """Fetch one route, respecting robots.txt. Returns the raw text
     or None. Every outcome (ok / robots-blocked / fetch failed) is
     recorded in `report` and, on success, in the persisted state."""
-    if not common.robots_allowed(url):
+    try:
+        discovery_ok = rights_registry.discovery_host_allowed(url)
+        metadata_ok, rights_reason = rights_registry.metadata_decision(url)
+        permitted = discovery_ok or metadata_ok
+        reason = "approved discovery host" if discovery_ok else rights_reason
+    except Exception as e:
+        permitted, reason = False, f"rights registry unavailable: {e}"
+    if not permitted:
         report[name] = {"method": method,
-                        "status": "blocked by robots.txt",
+                        "status": f"blocked by rights registry: {reason}",
+                        "items": 0, "fresh": False, "latest_item": None,
+                        "last_success": state.get(name, {}).get("last_success")}
+        return None
+    try:
+        robots_ok = common.robots_allowed(url)
+    except Exception:
+        robots_ok = False
+    if not robots_ok:
+        report[name] = {"method": method,
+                        "status": "blocked by robots.txt or policy unavailable",
                         "items": 0, "fresh": False, "latest_item": None,
                         "last_success": state.get(name, {}).get("last_success")}
         return None
@@ -865,9 +883,21 @@ def fetch_bodies_for_kept(articles):
             a["body_text"] = ""
             a["body_error"] = "no direct URL"
             continue
-        if not common.robots_allowed(a["url"]):
+        try:
+            body_allowed, body_reason = rights_registry.body_decision(a["url"])
+        except Exception as e:
+            body_allowed, body_reason = False, f"rights registry unavailable: {e}"
+        if not body_allowed:
             a["body_text"] = ""
-            a["body_error"] = "robots.txt disallows"
+            a["body_error"] = f"rights denied: {body_reason}"
+            continue
+        try:
+            robots_ok = common.robots_allowed(a["url"])
+        except Exception:
+            robots_ok = False
+        if not robots_ok:
+            a["body_text"] = ""
+            a["body_error"] = "robots.txt disallows or policy unavailable"
             continue
         tried += 1
         body = ""
@@ -1017,7 +1047,12 @@ def _resolve_one_page(article):
     url = article.get("url") or ""
     if not url or not _is_direct(url):
         return "", ""
-    if not common.robots_allowed(url):
+    try:
+        if not rights_registry.page_metadata_decision(url)[0]:
+            return "", ""
+        if not common.robots_allowed(url):
+            return "", ""
+    except Exception:
         return "", ""
     for _attempt in range(2):
         try:
@@ -1167,6 +1202,23 @@ def collect(day, bodies=False, keep_ids=None):
     paste_articles, paste_found = read_paste_file(day)
     if paste_articles:
         all_items.extend(paste_articles)
+    # Publisher permission applies to every discovered article, including
+    # results returned by third-party discovery hosts. The registry helper
+    # strips RSS excerpts unless excerpt processing is separately licensed.
+    try:
+        all_items, rights_blocked = rights_registry.filter_metadata_items(all_items)
+        report["rights_metadata_filter"] = {
+            "method": "rights-registry", "status": "enforced",
+            "allowed_items": len(all_items),
+            "blocked_by_publisher": rights_blocked,
+            "blocked_items": sum(rights_blocked.values()),
+        }
+    except Exception as e:
+        all_items = []
+        report["rights_metadata_filter"] = {
+            "method": "rights-registry", "status": f"registry failure; fail closed: {e}",
+            "allowed_items": 0, "blocked_by_publisher": {}, "blocked_items": 0,
+        }
     report["paste"] = {"method": "paste",
                        "status": (f"found, {len(paste_articles)} articles"
                                   if paste_found else "no paste file"),
