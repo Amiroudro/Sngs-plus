@@ -68,6 +68,11 @@ def scratch_run_dir(tmp):
     """Copy the live 15 Nov run dir (+ staging) to tmp; return its path."""
     dst = tmp / f"runs-{DATE}"
     shutil.copytree(LIVE_RUN, dst)
+    (dst / f"metadata-only-{DATE}.json").write_text(
+        json.dumps({"date": DATE, "record_type": "metadata_only",
+                    "study_notes_available": False, "items": []},
+                   ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8")
     return dst
 
 
