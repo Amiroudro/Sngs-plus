@@ -1,4 +1,4 @@
-# Sarangsho Plus — v2 7-day correctness tracker
+# Nirjas — v2 7-day correctness tracker
 
 Target: **7 correct consecutive v2 editions** (CONTRACTS.md gate).
 A v2 edition counts as correct only if it was published after
