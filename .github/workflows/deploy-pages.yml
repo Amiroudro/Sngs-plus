@@ -1,4 +1,4 @@
-name: Build and deploy Sarangsho Plus to GitHub Pages
+name: Build and deploy Nirjas to GitHub Pages
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sarangsho-pages-deploy
+  group: nirjas-pages-deploy
   cancel-in-progress: true
 
 jobs:
@@ -56,8 +56,8 @@ jobs:
         uses: peaceiris/actions-gh-pages@v4
         with:
           personal_token: ${{ secrets.PAGES_DEPLOY_TOKEN }}
-          external_repository: Amiroudro/sarangsho-plus-editions
+          external_repository: Amiroudro/nirjas-editions
           publish_branch: gh-pages
           publish_dir: ./frontend/dist
           force_orphan: true
-          commit_message: "Deploy Sarangsho Plus site from ${{ github.sha }}"
+          commit_message: "Deploy Nirjas site from ${{ github.sha }}"
