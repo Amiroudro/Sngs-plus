@@ -23,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+from run_state import RunState, artifact_manifest, sha256_file
 from step2_prefilter import prefilter_batch, write_log
 from step3_decide import decide_batch, score_editorial
 from step1_collect import fetch_bodies_for_kept, pick_main, resolve_slug_titles
@@ -115,25 +116,58 @@ def datetime_max():
     return datetime.max.replace(tzinfo=timezone.utc)
 
 
-def run(date, fresh=False):
+def run(date, fresh=False, resume=False):
     outdir = HERE / "runs" / date
     outdir.mkdir(parents=True, exist_ok=True)
+    run_state = RunState(outdir)
     stats = {}
 
     # ---- Step 1 ------------------------------------------------------
     articles_path = outdir / f"articles-{date}.json"
     fresh_clusters = None
-    if fresh or not articles_path.exists():
+    clusters_artifact = outdir / f"clusters-{date}.json"
+    sources_artifact = outdir / f"sources-{date}.json"
+    rights_ledger = HERE / "state" / "source_rights.json"
+    collect_inputs = {
+        "date": date,
+        "collector_sha256": sha256_file(HERE / "step1_collect.py"),
+        "rights_ledger_sha256": sha256_file(rights_ledger) if rights_ledger.is_file() else "missing",
+        "common_transport_sha256": sha256_file(HERE / "common.py"),
+    }
+    can_resume_collection = (
+        resume and run_state.reusable("collect", collect_inputs)
+        and articles_path.is_file() and clusters_artifact.is_file()
+        and sources_artifact.is_file()
+    )
+    if can_resume_collection:
+        fresh_clusters = _load_json(clusters_artifact).get("clusters", [])
+        print("[run] step1 resumed from verified checkpoint; rights ledger and collector fingerprints match")
+    elif fresh or resume or not articles_path.exists():
         from step1_collect import collect as step1_collect
-        kept, report, fresh_clusters, meta = step1_collect(date, bodies=False)
-        _save_json(articles_path, {"date": date, "collected": len(kept),
-                                   "articles": kept})
-        _save_json(outdir / f"clusters-{date}.json",
-                   {"date": date, "clusters": fresh_clusters})
-        _save_json(outdir / f"sources-{date}.json",
-                   {"date": date, "sources": report})
-        print(f"[run] step1 fresh collect: {len(kept)} articles")
+        run_state.record_stage("collect", "running", inputs=collect_inputs)
+        try:
+            kept, report, fresh_clusters, meta = step1_collect(date, bodies=False)
+            _save_json(articles_path, {"date": date, "collected": len(kept), "articles": kept})
+            _save_json(clusters_artifact, {"date": date, "clusters": fresh_clusters})
+            _save_json(sources_artifact, {"date": date, "sources": report})
+            run_state.record_stage("collect", "complete", inputs=collect_inputs,
+                                   outputs=[articles_path, clusters_artifact, sources_artifact],
+                                   metrics={"articles": len(kept), "routes": len(report)})
+            print(f"[run] step1 fresh collect: {len(kept)} articles")
+        except Exception as exc:
+            run_state.record_stage("collect", "failed", inputs=collect_inputs, error=exc)
+            raise
     data = _load_json(articles_path)
+    if sources_artifact.is_file():
+        source_data = _load_json(sources_artifact)
+        for source_id, source_info in (source_data.get("sources") or {}).items():
+            if not isinstance(source_info, dict):
+                continue
+            run_state.update_source_health(
+                source_id, status=source_info.get("status", "unknown"),
+                items=source_info.get("items", 0), method=source_info.get("method", ""),
+                last_success=source_info.get("last_success"),
+                latest_item=source_info.get("latest_item"))
     articles = data["articles"]
     stats["collected"] = len(articles)
 
@@ -401,7 +435,28 @@ def run(date, fresh=False):
                "analytical": all_analytical,
                "srs_cards": stats["srs_cards"], "vocab": vocab}
     _save_json(outdir / f"edition-{date}.json", edition)
-    print(f"[run] edition written: {outdir}/edition-{date}.json")
+    edition_path = outdir / f"edition-{date}.json"
+    print(f"[run] edition written: {edition_path}")
+    manifest_paths = sorted(
+        p for p in outdir.iterdir()
+        if p.is_file() and p.name not in ("run-state.json", "run-events.jsonl")
+        and not p.name.endswith(".tmp")
+    )
+    manifest = artifact_manifest(manifest_paths, base_dir=outdir)
+    manifest_path = outdir / f"artifact-manifest-{date}.json"
+    _save_json(manifest_path, manifest)
+    run_state.record_stage(
+        "edition_build", "complete",
+        inputs={"date": date, "edition_sha256": sha256_file(edition_path)},
+        outputs=[edition_path, outdir / f"items-{date}.json",
+                 outdir / f"page-{date}.json", outdir / f"questions-{date}.json",
+                 outdir / f"srs-{date}.json", outdir / f"vocab-{date}.json"],
+        metrics={"artifacts": len(manifest_paths),
+                 "manifest_fingerprint": manifest["manifest_fingerprint"]})
+    run_state.finish("completed", edition=edition_path.name,
+                     artifact_manifest=manifest_path.name,
+                     collected=stats.get("collected", 0))
+    print(f"[run] artifact manifest: {manifest_path} ({manifest['manifest_fingerprint']})")
     return stats
 
 
@@ -410,8 +465,10 @@ def main():
     ap.add_argument("--date", required=True, help="edition date YYYY-MM-DD")
     ap.add_argument("--fresh", action="store_true",
                     help="re-collect Step 1 instead of reusing the batch")
+    ap.add_argument("--resume", action="store_true",
+                    help="resume Step 1 only from a verified rights-fingerprinted checkpoint")
     args = ap.parse_args()
-    stats = run(args.date, fresh=args.fresh)
+    stats = run(args.date, fresh=args.fresh, resume=args.resume)
     print(json.dumps(stats, indent=2, ensure_ascii=False))
     return 0
 
