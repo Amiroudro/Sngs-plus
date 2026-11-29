@@ -130,7 +130,12 @@ def run(date, fresh=False, resume=False):
     collect_inputs = {
         "date": date,
         "collector_sha256": sha256_file(HERE / "step1_collect.py"),
+        "rights_policy_sha256": sha256_file(HERE / "rights_registry.py"),
         "rights_ledger_sha256": sha256_file(rights_ledger) if rights_ledger.is_file() else "missing",
+        "source_state_sha256": sha256_file(HERE / "state" / "sources.json")
+            if (HERE / "state" / "sources.json").is_file() else "missing",
+        "source_inventory_sha256": sha256_file(HERE / "SOURCES.md")
+            if (HERE / "SOURCES.md").is_file() else "missing",
         "common_transport_sha256": sha256_file(HERE / "common.py"),
     }
     can_resume_collection = (
