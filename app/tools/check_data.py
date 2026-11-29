@@ -248,11 +248,65 @@ for w in claimed:
 check(claimed == ["adaptation", "bilateral", "bureaucratic", "mitigation", "sanction"],
       "exactly the 5 verified words, no invented exam references")
 
+def _code_without_comments_and_strings(source):
+    """Remove comments and quoted literals before counting Dart delimiters."""
+    out = []
+    i = 0
+    n = len(source)
+    while i < n:
+        if source.startswith("//", i):
+            end = source.find("\\n", i)
+            if end < 0:
+                break
+            out.append("\\n")
+            i = end + 1
+            continue
+        if source.startswith("/*", i):
+            depth = 1
+            i += 2
+            while i < n and depth:
+                if source.startswith("/*", i):
+                    depth += 1
+                    i += 2
+                elif source.startswith("*/", i):
+                    depth -= 1
+                    i += 2
+                else:
+                    if source[i] == "\\n":
+                        out.append("\\n")
+                    i += 1
+            continue
+        quote_at = i
+        if source[i] in "rR" and i + 1 < n and source[i + 1] in "'\\\"":
+            quote_at = i + 1
+        if source[quote_at] in "'\\\"":
+            quote = source[quote_at]
+            triple = source.startswith(quote * 3, quote_at)
+            delimiter = quote * (3 if triple else 1)
+            i = quote_at + len(delimiter)
+            while i < n:
+                if source.startswith(delimiter, i):
+                    i += len(delimiter)
+                    break
+                if source[i] == "\\\\":
+                    i += 2
+                else:
+                    if source[i] == "\\n":
+                        out.append("\\n")
+                    i += 1
+            continue
+        out.append(source[i])
+        i += 1
+    return "".join(out)
+
+
 print("== 10. Dart hygiene: balanced delimiters + imports resolve ==")
 for f in sorted((APP / "lib").rglob("*.dart")):
     src = f.read_text(encoding="utf-8")
+    code = _code_without_comments_and_strings(src)
     for a, b, name in [("{", "}", "braces"), ("(", ")", "parens"), ("[", "]", "brackets")]:
-        check(src.count(a) == src.count(b), f"{f.relative_to(APP)}: {name} balanced ({src.count(a)}/{src.count(b)})")
+        check(code.count(a) == code.count(b),
+              f"{f.relative_to(APP)}: {name} balanced ({code.count(a)}/{code.count(b)})")
     for m in re.finditer(r"import '([^']+)';", src):
         imp = m.group(1)
         if imp.startswith("package:") or imp.startswith("dart:"):
