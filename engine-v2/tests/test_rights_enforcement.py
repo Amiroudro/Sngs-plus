@@ -333,7 +333,7 @@ class SafeTransportTests(unittest.TestCase):
         import urllib.request
         from unittest.mock import patch
         request = urllib.request.Request("https://publisher.example/story")
-        with patch.object(common, "validate_public_http_url"):
+        with patch.object(common, "_pin_url"):
             with self.assertRaises(urllib.error.HTTPError):
                 common._SafeRedirectHandler().redirect_request(
                     request, None, 302, "Found", {}, "https://attacker.example/")
@@ -374,7 +374,7 @@ class SafeTransportTests(unittest.TestCase):
         import urllib.request
         from unittest.mock import patch
         request = urllib.request.Request("https://publisher.example/old")
-        with patch.object(common, "validate_public_http_url",
+        with patch.object(common, "_pin_url",
                           side_effect=lambda url: url) as validate:
             redirected = common._SafeRedirectHandler().redirect_request(
                 request, None, 302, "Found", {}, "/new")
@@ -388,10 +388,21 @@ class SafeTransportTests(unittest.TestCase):
                 common.fetch("http://127.0.0.1/secret")
             build.assert_not_called()
 
+    def test_socket_connects_to_the_validated_pinned_ip(self):
+        from unittest.mock import patch
+        common._PINNED_DNS.destinations = {
+            ("publisher.example", 80): ["93.184.216.34"]
+        }
+        connection = common._PinnedHTTPConnection("publisher.example", timeout=3)
+        with patch.object(common.socket, "create_connection", return_value="socket") as connect:
+            self.assertEqual(connection._connect_to_pinned_ip(), "socket")
+        self.assertEqual(connect.call_args.args[0], ("93.184.216.34", 80))
+        common._PINNED_DNS.destinations = {}
+
     def test_environment_proxies_are_disabled(self):
         import urllib.request
         from unittest.mock import patch
-        with patch.object(common, "validate_public_http_url",
+        with patch.object(common, "_pin_url",
                           return_value="https://publisher.example/"):
             with patch("urllib.request.build_opener") as build:
                 build.return_value.open.side_effect = OSError("test stop")
