@@ -10,7 +10,10 @@
       "www.bing.com",
       "bing.com",
       "news.google.com"
-    ]
+    ],
+    "default_image_metadata_status": "pending",
+    "require_explicit_metadata_fields": true,
+    "require_explicit_processing_uses": true
   },
   "publishers": {
     "thedailystar.net": {
@@ -32,7 +35,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "tbsnews.net": {
       "publisher": "The Business Standard",
@@ -53,7 +63,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dhakatribune.com": {
       "publisher": "Dhaka Tribune",
@@ -74,7 +91,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "thefinancialexpress.com.bd": {
       "publisher": "The Financial Express",
@@ -95,7 +119,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "en.prothomalo.com": {
       "publisher": "Prothom Alo English",
@@ -116,7 +147,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "prothomalo.com": {
       "publisher": "Prothom Alo Bangla",
@@ -137,7 +175,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "jugantor.com": {
       "publisher": "Jugantor",
@@ -158,7 +203,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "bssnews.net": {
       "publisher": "Bangladesh Sangbad Sangstha (BSS)",
@@ -179,7 +231,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "bd-pratidin.com": {
       "publisher": "Bangladesh Pratidin",
@@ -202,7 +261,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "kalerkantho.com": {
       "publisher": "Kaler Kantho",
@@ -225,7 +291,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "ittefaq.com.bd": {
       "publisher": "Ittefaq",
@@ -248,7 +321,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "samakal.com": {
       "publisher": "Samakal",
@@ -271,7 +351,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dailyjanakantha.com": {
       "publisher": "Janakantha",
@@ -294,7 +381,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "mzamin.com": {
       "publisher": "Manabzamin",
@@ -317,7 +411,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dailynayadiganta.com": {
       "publisher": "Naya Diganta",
@@ -340,7 +441,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dailyinqilab.com": {
       "publisher": "Inqilab",
@@ -365,7 +473,14 @@
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
       "automated_processing_restriction_reason": "Third-party registry reports robots.txt disallows multiple named AI crawlers; recheck publisher-controlled robots.txt and terms before any automated processing.",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "bonikbarta.net": {
       "publisher": "Bonik Barta",
@@ -388,7 +503,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "deshrupantor.com": {
       "publisher": "Desh Rupantor",
@@ -411,7 +533,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "ajkerpatrika.com": {
       "publisher": "Ajker Patrika",
@@ -434,7 +563,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "kalbela.com": {
       "publisher": "Kalbela",
@@ -455,7 +591,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "jaijaidinbd.com": {
       "publisher": "Jaijaidin",
@@ -476,7 +619,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dailysangram.com": {
       "publisher": "Sangram",
@@ -497,7 +647,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "amardeshonline.com": {
       "publisher": "Amar Desh",
@@ -518,7 +675,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "amarsangbad.com": {
       "publisher": "Amar Sangbad",
@@ -539,7 +703,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dainikdinkal.net": {
       "publisher": "Dinkal Digital",
@@ -560,7 +731,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "sharebiz.net": {
       "publisher": "Share Biz",
@@ -581,7 +759,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "businesspostbd.com": {
       "publisher": "The Business Post",
@@ -604,7 +789,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "daily-sun.com": {
       "publisher": "Daily Sun",
@@ -627,7 +819,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "observerbd.com": {
       "publisher": "The Daily Observer",
@@ -650,7 +849,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "bangladeshpost.net": {
       "publisher": "Bangladesh Post",
@@ -671,7 +877,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "thebangladeshtoday.com": {
       "publisher": "The Bangladesh Today",
@@ -692,7 +905,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dailyasianage.com": {
       "publisher": "The Asian Age",
@@ -713,7 +933,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "bdnews24.com": {
       "publisher": "bdnews24.com",
@@ -736,7 +963,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "banglanews24.com": {
       "publisher": "Banglanews24",
@@ -757,7 +991,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "jagonews24.com": {
       "publisher": "Jago News 24",
@@ -780,7 +1021,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "banglatribune.com": {
       "publisher": "Bangla Tribune",
@@ -803,7 +1051,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dhakapost.com": {
       "publisher": "Dhaka Post",
@@ -826,7 +1081,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "risingbd.com": {
       "publisher": "Risingbd",
@@ -851,7 +1113,14 @@
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
       "automated_processing_restriction_reason": "Third-party registry reports robots.txt disallows multiple named AI crawlers; recheck publisher-controlled robots.txt and terms before any automated processing.",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "barta24.com": {
       "publisher": "Barta24",
@@ -874,7 +1143,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "sarabangla.net": {
       "publisher": "Sarabangla",
@@ -895,7 +1171,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "newsbangla24.com": {
       "publisher": "NewsBangla24",
@@ -916,7 +1199,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "daily-bangladesh.com": {
       "publisher": "Daily Bangladesh",
@@ -937,7 +1227,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dainikazadi.com": {
       "publisher": "Dainik Azadi",
@@ -960,7 +1257,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dainikpurbokone.net": {
       "publisher": "Dainik Purbokone",
@@ -981,7 +1285,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "karatoa.com.bd": {
       "publisher": "Karatoa",
@@ -1002,7 +1313,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "unb.com.bd": {
       "publisher": "United News of Bangladesh (UNB)",
@@ -1025,7 +1343,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dainikbangla.com.bd": {
       "publisher": "Dainik Bangla",
@@ -1046,7 +1371,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "sangbad.net": {
       "publisher": "The Sangbad",
@@ -1069,7 +1401,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "shomoyeralo.com": {
       "publisher": "Shomoyer Alo",
@@ -1090,7 +1429,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "alokitobangladesh.com": {
       "publisher": "Alokito Bangladesh",
@@ -1111,7 +1457,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "amadershomoys.com": {
       "publisher": "Amader Shomoy",
@@ -1134,7 +1487,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "newagebd.net": {
       "publisher": "New Age",
@@ -1157,7 +1517,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "dainikazadi.net": {
       "publisher": "Dainik Azadi",
@@ -1180,7 +1547,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "sangbad.net.bd": {
       "publisher": "The Sangbad",
@@ -1203,7 +1577,14 @@
       "automated_processing_status": "pending",
       "automated_processing_scope": "",
       "automated_processing_evidence": "",
-      "source_enabled": false
+      "source_enabled": false,
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     },
     "sonalisangbad.com": {
       "publisher": "Sonali Sangbad",
@@ -1230,7 +1611,14 @@
       "feed_route_lead": "https://sonalisangbad.com/feed",
       "feed_route_status": "rss_content_type_seen_payload_unparsed",
       "robots_status": "unverified",
-      "terms_status": "not_located"
+      "terms_status": "not_located",
+      "metadata_fields": [],
+      "page_metadata_fields": [],
+      "image_metadata_status": "pending",
+      "image_metadata_scope": "",
+      "image_metadata_evidence": "",
+      "image_metadata_fields": [],
+      "automated_processing_uses": []
     }
   },
   "unmapped_candidates": []
