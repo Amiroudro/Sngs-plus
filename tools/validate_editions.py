@@ -82,12 +82,12 @@ DESCRIPTIVE_DATES = {
 HSC_BASELINE_EN = {"1 December": 8, "1-31 December": 1, "1 December 2026": 2}
 HSC_BASELINE_BN = {"১ ডিসেম্বর": 5, "১-৩১ ডিসেম্বর": 1, "১ ডিসেম্বর ২০২৬": 1}
 HSC_MCQ16_EN = {
-    "A": "1 November 2026", "B": "১ ডিসেম্বর ২০২৬",
+    "A": "1 November 2026", "B": "1 December 2026",
     "C": "31 December 2026", "D": "10 October 2026",
 }
 HSC_MCQ16_BN = {
     "A": "\u09e7 \u09a8\u09ad\u09c7\u09ae\u09cd\u09ac\u09b0 \u09e8\u09e6\u09e8\u09ec",
-    "B": "1 December 2026",
+    "B": "১ ডিসেম্বর ২০২৬",
     "C": "\u09e9\u09e7 \u09a1\u09bf\u09b8\u09c7\u09ae\u09cd\u09ac\u09b0 \u09e8\u09e6\u09e8\u09ec",
     "D": "\u09e7\u09e6 \u0985\u0995\u09cd\u099f\u09cb\u09ac\u09b0 \u09e8\u09e6\u09e8\u09ec",
 }
