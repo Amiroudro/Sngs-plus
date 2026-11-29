@@ -340,6 +340,42 @@ def bn_summary_numbers_ok(en_summary, bn_summary):
     return missing
 
 
+def validate_exam_learning_sidecar(document, expected_date):
+    """Validate an optional bilingual learning sidecar without generating content."""
+    if not isinstance(document, dict):
+        raise ValueError("sidecar must be an object")
+    if document.get("edition_date") != expected_date:
+        raise ValueError("sidecar edition_date does not match requested date")
+    stories = document.get("stories")
+    if not isinstance(stories, dict):
+        raise ValueError("sidecar stories must be an object keyed by original story ID")
+    for story_id, layers in stories.items():
+        if not isinstance(story_id, str) or not story_id.strip():
+            raise ValueError("sidecar story IDs must be non-empty strings")
+        if not isinstance(layers, dict):
+            raise ValueError(f"sidecar story {story_id} must be an object")
+        for language in ("en", "bn"):
+            if language in layers and not isinstance(layers[language], dict):
+                raise ValueError(f"sidecar {story_id}.{language} must be an object")
+    return stories
+
+
+def attach_exam_learning(en_story, bn_story, story_id, sidecar_stories):
+    """Attach only validated, authored learning layers; never synthesize them."""
+    if not isinstance(sidecar_stories, dict):
+        raise ValueError("sidecar stories must be an object")
+    layers = sidecar_stories.get(story_id)
+    en_layer = layers.get("en") if isinstance(layers, dict) else None
+    bn_layer = layers.get("bn") if isinstance(layers, dict) else None
+    if en_layer is not None and not isinstance(en_layer, dict):
+        raise ValueError(f"sidecar {story_id}.en must be an object")
+    if bn_layer is not None and not isinstance(bn_layer, dict):
+        raise ValueError(f"sidecar {story_id}.bn must be an object")
+    en_story["exam_learning"] = copy.deepcopy(en_layer) if en_layer else {}
+    bn_story["exam_learning"] = copy.deepcopy(bn_layer) if bn_layer else {}
+    return bool(en_layer), bool(bn_layer)
+
+
 def build_story_fields(item, article, day_iso, items_by_id):
     """EN + BN story fields for one v2 page item. Returns
     (en_story, bn_story, notes)."""
