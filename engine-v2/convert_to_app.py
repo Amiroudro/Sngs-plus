@@ -1758,6 +1758,7 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     # --- staging index: copy the live index, append the new entry ------
     live_index = load_json(EDITIONS_DIR / "index.json")
     index = copy.deepcopy(live_index)
+    index["editions"] = [entry for entry in index["editions"] if entry["edition_date"] != day_iso]
     index["editions"].append({
         "edition_date": day_iso,
         "file": f"data-{day_iso}.json",

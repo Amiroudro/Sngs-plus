@@ -43,6 +43,7 @@ Works ALONGSIDE app/tools/validate_bangla.dart (run both; this script
 does not modify it or its allowlist) and app/tools/check_data.py.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -194,13 +195,22 @@ IRREG = {
 }
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Validate the edition archive or a single staged date.")
+    parser.add_argument("--edition-date", type=datetime.fromisoformat)
+    target = parser.parse_args(argv).edition_date
     index = json.loads((EDITIONS / "index.json").read_text(encoding="utf-8"))
     index_asset = json.loads(
         (ASSETS / "index.json").read_text(encoding="utf-8"))
     check(index == index_asset, "index.json canonical == asset")
     dates = [e["edition_date"] for e in index["editions"]]
     by_date = {e["edition_date"]: e for e in index["editions"]}
+    if target is not None:
+        selected = target.date().isoformat()
+        if dates.count(selected) != 1:
+            print(f"FAILED: expected one index entry for {selected}")
+            return 1
+        dates = [selected]
 
     for day in dates:
         print(f"== {day} ==")
@@ -548,7 +558,7 @@ def main():
         for f_ in failures:
             print(" - " + f_)
         return 1
-    print("\nALL EDITIONS PASS")
+    print("\nALL EDITIONS PASS" if target is None else f"\nEDITION PASS: {selected}")
     return 0
 
 

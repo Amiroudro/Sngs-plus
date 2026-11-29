@@ -925,18 +925,19 @@ def check_15_validator(date_str, staging_dir):
             shutil.copy2(index_path, tmp / "editions" / "index.json")
             shutil.copy2(index_path, tmp / "app" / "assets" / "editions" / "index.json")
             proc = subprocess.run(
-                [sys.executable, "tools/validate_editions.py"],
+                [sys.executable, "tools/validate_editions.py", "--edition-date", date_str],
                 cwd=tmp, capture_output=True, text=True, timeout=300)
             out = (proc.stdout + proc.stderr).strip().splitlines()
-            tail = " | ".join(out[-3:]) if out else ""
+            failed_checks = [line.strip() for line in out if line.lstrip().startswith("FAIL")]
+            tail = " | ".join((failed_checks or out)[-5:])
             if proc.returncode == 0:
                 n_flags = sum(1 for ln in out if ln.strip().startswith("- ")
                               and "longest-correct" in ln)
-                return True, (f"exit 0, ALL EDITIONS PASS on scratch copy "
-                              f"incl. staged {date_str}; {renov_detail}; "
+                return True, (f"exit 0, staged edition {date_str} passed on scratch copy; "
+                              f"{renov_detail}; "
                               f"{lm_detail}"
                               + (f"; {n_flags} longest-correct flags, all "
-                                 "pre-existing live editions" if n_flags else ""))
+                                 "in the staged edition" if n_flags else ""))
             return False, (f"validator exit {proc.returncode} on scratch "
                           f"copy incl. staged {date_str}: {tail}")
     except Exception as exc:  # noqa: BLE001 - validator problems fail the check

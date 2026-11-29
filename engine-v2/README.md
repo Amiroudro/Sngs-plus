@@ -130,3 +130,7 @@ run the gate again and review the new version before issuing approval.
 A published v1 delivery contract records the reviewed package digest and
 the canonical Bangla checksum. The edition importer verifies that checksum
 and carries the approved overlay into the app bundle byte for byte.
+
+The release gate validates the staged edition date against the full rule
+set. Running `python3 tools/validate_editions.py` from the repository
+still audits the whole archive, including older published editions.
