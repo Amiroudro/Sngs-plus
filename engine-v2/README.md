@@ -82,3 +82,26 @@ The tool updates both the rights registry and route audit ledger. Record approva
 
 Do not mark an edition live until the editorial fixes, integration tests,
 validator, rights review and human approval are complete.
+
+## Exam-first replay
+
+Run a comparison from retained engine artifacts using a new scratch output directory.
+
+```bash
+python3 engine-v2/replay_study_edition.py --date 2026-11-29 \
+  --run-dir /path/to/retained-run --assessments /path/to/reviewed.json \
+  --output /path/to/new-scratch-output
+```
+
+The assessment JSON contains `edition_date`, `editorial` (URL plus evidence
+and Bangla review decisions), `stories` (original run IDs and completed
+assessments), `published_headwords`, and `vocabulary` (reviewed base forms
+with their article URLs and examples). The field names and rubric are defined
+in `study_selection.py`. Use only verified past-paper references. Step 10
+retains its fresh matched word pool so the editor can qualify words beyond
+the legacy top 20.
+
+The replay writes `study-selection.json` before conversion. A shortfall
+returns a nonzero exit code and leaves the review report. Successful
+conversion writes a draft package under the scratch directory for inspection.
+The replay does not contact publishers, approve translations or publish files.

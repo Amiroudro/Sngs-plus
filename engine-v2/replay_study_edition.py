@@ -47,7 +47,9 @@ def main(argv=None):
         vocab_file = args.run_dir / f"vocab-{edition_date}.json"
         vocab = load_json(vocab_file)
         records = {str(word["Headword / phrase"]).strip().casefold(): word
-                   for word in vocab["words"]}
+                   for word in vocab.get("word_candidates", vocab["words"])}
+        articles = load_json(args.run_dir / f"articles-{edition_date}.json")
+        article_urls = {article["id"]: article["url"] for article in articles["articles"]}
         selected_words = []
         for word in review["vocabulary"]:
             key = str(word["headword"]).strip().casefold()
@@ -57,8 +59,10 @@ def main(argv=None):
             if (
                 word["example"] != record.get("Original example")
                 or word["bangla_meaning"] != record.get("Bangla meaning")
+                or word["source_ref"] != record.get("Direct source URL")
+                or word["source_ref"] != article_urls.get(word["story_id"])
             ):
-                raise ValueError(f"reviewed example or meaning differs from Step 10: {key}")
+                raise ValueError(f"reviewed example, meaning or source differs from run: {key}")
             selected_words.append(record)
         report, _, _, _ = convert(
             edition_date, args.run_dir, args.output / "app-format",

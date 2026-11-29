@@ -405,7 +405,7 @@ def run(date, fresh=False):
     # revision words come from the previous editions' word lists
     # (last v2 dry-run vocab, else the v1 editions dir).
     vocab = build_vocab(final_items, date, runs_dir=HERE / "runs",
-                        editions_dir=HERE.parent / "editions")
+                        editions_dir=HERE.parent / "editions", include_candidates=True)
     _save_json(outdir / f"vocab-{date}.json", vocab)
     stats["vocab"] = vocab["stats"]
     print(f"[run] step10: {len(vocab['words'])} words, "

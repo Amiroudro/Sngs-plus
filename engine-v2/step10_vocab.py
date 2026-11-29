@@ -366,7 +366,7 @@ def _find_examples(phrase_re, quotes, body, n=2):
 
 
 def build_vocab(items, date, runs_dir=None, editions_dir=EDITIONS_DIR,
-                bank=None, previous_words=None):
+                bank=None, previous_words=None, *, include_candidates=False):
     """Build the vocabulary lists from kept (final) items.
 
     items: Step 5/6 final_items — each with facts[{quote}], body_text,
@@ -419,7 +419,8 @@ def build_vocab(items, date, runs_dir=None, editions_dir=EDITIONS_DIR,
     deduped_words = [t for t in matched if t[2].lower() not in prev_words]
 
     words = []
-    for _neg_n, _neg_l, w, entry, hits in deduped_words[:N_WORDS]:
+    word_matches = deduped_words if include_candidates else deduped_words[:N_WORDS]
+    for _neg_n, _neg_l, w, entry, hits in word_matches:
         it, example = hits[0]
         enr = _word_enrichment(w, curated_words, enr_words)
         words.append({
@@ -443,6 +444,9 @@ def build_vocab(items, date, runs_dir=None, editions_dir=EDITIONS_DIR,
             "BCS / Bank relevance": enr["BCS / Bank relevance"],
             "Priority": "High" if len(hits) >= 2 else "Medium",
         })
+
+    word_candidates = words
+    words = word_candidates[:N_WORDS]
 
     # ---- phrases -----------------------------------------------------
     matched_ph = []
@@ -512,8 +516,11 @@ def build_vocab(items, date, runs_dir=None, editions_dir=EDITIONS_DIR,
              "short_words": len(words) < N_WORDS,
              "short_phrases": len(phrases) < N_PHRASES,
              "short_revision": len(revision) < N_REVISION}
-    return {"date": date, "words": words, "phrases": phrases,
-            "revision_words": revision, "stats": stats}
+    result = {"date": date, "words": words, "phrases": phrases,
+              "revision_words": revision, "stats": stats}
+    if include_candidates:
+        result["word_candidates"] = word_candidates
+    return result
 
 
 if __name__ == "__main__":
