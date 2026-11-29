@@ -1,6 +1,6 @@
 name: Signed Android release
 
-on:
+"on":
   workflow_dispatch:
 
 permissions:
