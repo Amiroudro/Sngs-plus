@@ -88,6 +88,9 @@ def _inject_image_url(scratch):
 
 
 def main():
+    if not RUN_2026_11_15.is_dir():
+        print(f"SKIP: historical daily-run fixture {RUN_2026_11_15} is not present in this checkout")
+        return 0
     print("== paste check (v2 read_paste_file) ==")
     found, count = daily.paste_check("2026-11-08")
     check("paste file 2026-11-08 found", found is True, f"got {found}")
