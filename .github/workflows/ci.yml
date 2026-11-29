@@ -72,7 +72,7 @@ jobs:
       - name: Upload release APK for inspection
         uses: actions/upload-artifact@v4
         with:
-          name: sarangsho-plus-ci-apk
+          name: nirjas-ci-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
