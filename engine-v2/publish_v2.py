@@ -259,6 +259,41 @@ def _norm_date(d):
     return "not stated" if d == "উল্লেখ নেই" else d
 
 
+def metadata_archive_validation_error(document, expected_date):
+    """Fail closed on malformed metadata-only archive records."""
+    if not isinstance(document, dict):
+        return "schema/date: archive must be an object"
+    allowed_top = {"date", "record_type", "study_notes_available", "items"}
+    if set(document) - allowed_top:
+        return "unexpected top-level fields: " + ", ".join(sorted(set(document) - allowed_top))
+    if document.get("date") != expected_date or document.get("record_type") != "metadata_only":
+        return "schema/date: archive date or record_type is invalid"
+    if document.get("study_notes_available") is not False:
+        return "schema/date: metadata-only archive must declare study_notes_available=false"
+    items = document.get("items")
+    if not isinstance(items, list):
+        return "schema/date: items must be an array"
+    allowed_item = {"id", "headline", "source", "url", "published",
+                    "archive_status", "study_note_status"}
+    statuses = {"metadata_only_body_not_licensed", "body_blocked_by_robots",
+                "body_fetch_failed"}
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            return f"invalid fields: item {index} must be an object"
+        if set(item) - allowed_item:
+            return f"invalid fields: item {index} contains forbidden fields"
+        if not {"id", "headline", "source", "url", "published",
+                "archive_status", "study_note_status"}.issubset(item):
+            return f"invalid fields: item {index} is missing required metadata"
+        if item.get("archive_status") not in statuses:
+            return f"invalid fields: item {index} has unknown archive_status"
+        if item.get("study_note_status") != "not_generated":
+            return f"invalid fields: item {index} claims study content exists"
+        if not str(item.get("url") or "").startswith(("http://", "https://")):
+            return f"invalid fields: item {index} has invalid source URL"
+    return ""
+
+
 def check_gate(date_str, run_dir, staging_dir):
     """Evaluate all 15 checks. Returns (checks, context) where checks
     is a list of {"n", "check", "detail", "pass"} in CONTRACTS order
@@ -1064,6 +1099,17 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
         staged_index = load_json(staged_index_path)
     except Exception as exc:  # noqa: BLE001
         return _refuse(f"staged file unreadable ({exc}). Nothing written.")
+    metadata_archive_path = run_dir / f"metadata-only-{date_str}.json"
+    if not metadata_archive_path.is_file():
+        return _refuse(f"metadata-only archive missing: {metadata_archive_path}. Nothing written.")
+    try:
+        metadata_archive = load_json(metadata_archive_path)
+    except Exception as exc:
+        return _refuse(f"metadata-only archive unreadable ({exc}). Nothing written.")
+    metadata_error = metadata_archive_validation_error(metadata_archive, date_str)
+    if metadata_error:
+        return _refuse(f"metadata-only archive rejected: {metadata_error}. Nothing written.")
+
     # Coverage must be the gate-verified label.
     expected_cov = coverage_label(day)
     if data.get("coverage") != expected_cov:
