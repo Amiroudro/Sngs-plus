@@ -153,12 +153,11 @@ def check_one(paper, method, kind, target, expected, flaky_ok):
     if kind == "bing":
         url = ("https://www.bing.com/news/search?q="
                + urllib.parse.quote(target) + "&format=rss")
-    if not common.robots_allowed(url):
-        return "blocked", 0, None, "blocked by robots.txt"
-    try:
-        text = common.fetch_text(url, timeout=15)
-    except Exception as e:
-        return "blocked", 0, None, f"fetch failed: {e}"
+    route_report = {}
+    route_type = "bing-rss" if kind == "bing" else kind
+    text = s1._fetch_route(url, paper, route_report, route_type, {})
+    if text is None:
+        return "blocked", 0, None, route_report[paper]["status"]
     if kind == "bing":
         items = s1.parse_rss_items(text, "Bing News", "bing")
         dates = [common.parse_pubdate(i.get("published") or "")

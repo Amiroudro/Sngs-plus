@@ -115,6 +115,34 @@ def datetime_max():
     return datetime.max.replace(tzinfo=timezone.utc)
 
 
+def _metadata_only_record(decision, article):
+    """Preserve a kept story's accessible metadata when body text is unavailable.
+
+    This record is an archive entry, not a verified study note. It deliberately
+    contains no body text, extracted facts, generated translation or questions.
+    """
+    error = (article.get("body_error") or "").strip()
+    if error.startswith("rights registry:"):
+        status = "metadata_only_body_not_licensed"
+    elif error == "robots.txt disallows":
+        status = "body_blocked_by_robots"
+    elif error == "no direct URL":
+        status = "no_direct_article_url"
+    else:
+        status = "body_fetch_failed"
+    return {
+        "id": decision.get("id", article.get("id", "")),
+        "headline": (article.get("title") or "").strip(),
+        "source": (article.get("source") or "").strip(),
+        "url": (article.get("url") or "").strip(),
+        "published": article.get("published") or "",
+        "archive_status": status,
+        "study_note_status": "not_generated",
+        "body_error": error,
+    }
+
+
+
 def run(date, fresh=False):
     outdir = HERE / "runs" / date
     outdir.mkdir(parents=True, exist_ok=True)
@@ -217,9 +245,11 @@ def run(date, fresh=False):
     print(f"[run] step4: bodies fetched {ok}/{tried} kept articles")
     items = []
     no_body = 0
+    metadata_only_items = []
     for dec, art in zip(kept, kept_articles):
         if not art.get("body_text"):
             no_body += 1
+            metadata_only_items.append(_metadata_only_record(dec, art))
             continue
         art = dict(art)
         art["topic_primary"] = dec["topic_primary"]
@@ -394,6 +424,10 @@ def run(date, fresh=False):
                {"date": date, "items": final_items})
     print(f"[run] final items written: {outdir}/items-{date}.json "
           f"({len(final_items)} items)")
+
+    _save_json(outdir / f"metadata-only-{date}.json",
+               {"date": date, "items": metadata_only_items})
+    stats["metadata_only_items"] = len(metadata_only_items)
 
     # ---- Edition file --------------------------------------------------
     edition = {"date": date, "engine": "v2", "stats": stats,

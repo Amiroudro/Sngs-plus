@@ -52,3 +52,11 @@ jobs:
       - name: Run Bangla translation approval-gate tests
         working-directory: engine-v2
         run: python tests/test_translation_approval_gate.py
+      - name: Run exam selection and replay tests
+        working-directory: engine-v2
+        run: |
+          python tests/test_study_selection.py
+          python tests/test_replay_study_edition.py
+          python tests/test_exam_learning_sidecar.py
+          python tests/test_metadata_only_archive.py
+          python tests/test_publish_metadata_archive.py

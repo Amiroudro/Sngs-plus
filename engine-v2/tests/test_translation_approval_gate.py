@@ -27,14 +27,14 @@ class TranslationApprovalGateTests(unittest.TestCase):
         _, bangla, _ = build_story_fields(item, {}, "2026-11-15", {})
         self.assertEqual(bangla["translation_status"], "needs_review")
 
-    def test_editorial_overlay_also_starts_unreviewed(self):
-        _, bangla, _ = build_editorial_story({
-            "headline": "Editorial headline",
-            "summary": "The writer argues for policy reform.",
-            "source": "Example",
-            "url": "https://example.com/editorial",
-        }, "2026-11-15", "ED01")
-        self.assertEqual(bangla["translation_status"], "needs_review")
+    def test_english_only_editorial_cannot_pass_as_bangla(self):
+        with self.assertRaisesRegex(ValueError, "BN one_liner"):
+            build_editorial_story({
+                "headline": "Editorial headline",
+                "summary": "The writer argues for policy reform.",
+                "source": "Example",
+                "url": "https://example.com/editorial",
+            }, "2026-11-15", "ED01")
 
 
 if __name__ == "__main__":
