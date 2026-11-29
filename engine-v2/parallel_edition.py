@@ -8,9 +8,8 @@ import re
 import subprocess
 
 import rights_registry
-from prepare_study_review import prepare
+from prepare_study_review import prepare, published_headwords
 from run_v2 import run
-from step10_vocab import load_previous_headwords
 
 
 def source_readiness(registry):
@@ -71,7 +70,7 @@ def main(argv=None):
         if not report["stats"].get("page_items"):
             report["status"] = "no_study_stories"
             return 1
-        words, _ = load_previous_headwords(day, editions_dir=args.published_editions)
+        words = published_headwords(args.published_editions, day)
         write_json(args.output / "review-worksheet.json", prepare(run_dir, day, words))
         report["status"] = "awaiting_editorial_review"
         print("Parallel draft prepared for editorial review.")

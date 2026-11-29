@@ -93,12 +93,13 @@ python3 engine-v2/prepare_study_review.py --date 2026-11-29 --run-dir /path/to/r
 ```
 
 The worksheet records SHA-256 hashes of its run inputs. A replay rejects
-changed inputs. Use a new scratch output directory for each comparison.
+changed inputs and rechecks vocabulary against the canonical published
+index. Use a new scratch output directory for each comparison.
 
 ```bash
 python3 engine-v2/replay_study_edition.py --date 2026-11-29 \
   --run-dir /path/to/retained-run --assessments /path/to/reviewed.json \
-  --output /path/to/new-scratch-output
+  --published-editions /path/to/published/editions --output /path/to/new-scratch-output
 ```
 
 The assessment JSON contains `edition_date`, `editorial` (URL plus evidence

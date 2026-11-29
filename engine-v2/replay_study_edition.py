@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from convert_to_app import convert, load_json, save_json
-from prepare_study_review import artifact_hashes
+from prepare_study_review import artifact_hashes, published_headwords
 from study_selection import build_selection_review
 
 
@@ -14,6 +14,7 @@ def main(argv=None):
     parser.add_argument("--date", required=True, type=date.fromisoformat)
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--assessments", required=True, type=Path)
+    parser.add_argument("--published-editions", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
 
@@ -35,6 +36,7 @@ def main(argv=None):
             or editorial_review.get("review_reasons")
         ):
             raise ValueError("the separate editorial needs evidence and Bangla review")
+        candidates["published_headwords"] = published_headwords(args.published_editions, edition_date)
         review = build_selection_review(candidates, max_stories=14)
         review["story_shortfall"] = max(0, 11 - len(review["briefing_story_ids"]))
         args.output.mkdir(parents=True)

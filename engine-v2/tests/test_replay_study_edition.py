@@ -24,6 +24,7 @@ class StudyReplayTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             day = "2026-11-29"
+            (root / "index.json").write_text('{"editions": []}')
             editorial_url = "https://example.org/editorial"
             (root / f"page-{day}.json").write_text(json.dumps({
                 "editorial": {"item": {"url": editorial_url}},
@@ -37,7 +38,8 @@ class StudyReplayTests(unittest.TestCase):
             }))
             output = root / "replay"
             self.assertEqual(main(["--date", day, "--run-dir", str(root), "--assessments",
-                                   str(assessment), "--output", str(output)]), 1)
+                                   str(assessment), "--published-editions", str(root),
+                                   "--output", str(output)]), 1)
             report = json.loads((output / "study-selection.json").read_text())
             self.assertEqual(report["story_shortfall"], 11)
             self.assertEqual(report["vocabulary_shortfall"], 20)
@@ -47,6 +49,7 @@ class StudyReplayTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             day = "2026-11-29"
+            (root / "index.json").write_text('{"editions": []}')
             url = "https://example.org/story"
             editorial = "https://example.org/editorial"
             words = [{
@@ -79,12 +82,24 @@ class StudyReplayTests(unittest.TestCase):
                              exam_uses=[{"verified": True, "skill": "cloze", "reason": "fixture"}])
             assessments = root / "review.json"
             assessments.write_text(json.dumps(worksheet))
-            command = ["--date", day, "--run-dir", str(root), "--assessments", str(assessments)]
+            command = ["--date", day, "--run-dir", str(root), "--assessments", str(assessments),
+                       "--published-editions", str(root)]
             with patch("replay_study_edition.convert", return_value=(
                 {"self_checks": [{"ok": True}]}, None, None, None
             )) as convert:
                 self.assertEqual(main([*command, "--output", str(root / "staged")]), 0)
                 self.assertEqual(convert.call_args.kwargs["reviewed_words"], words)
+                prior = "2026-11-28"
+                history = {"editions": [{"edition_date": prior, "status": "published"}]}
+                (root / "index.json").write_text(json.dumps(history))
+                (root / f"data-{prior}.json").write_text(json.dumps({
+                    "edition_date": prior, "status": "published", "words": [words[0]],
+                }))
+                repeated = root / "repeated"
+                self.assertEqual(main([*command, "--output", str(repeated)]), 1)
+                rejected = json.loads((repeated / "study-selection.json").read_text())
+                self.assertEqual(rejected["vocabulary_shortfall"], 1)
+                (root / "index.json").write_text('{"editions": []}')
                 (root / f"questions-{day}.json").write_text('{"changed": true}')
                 self.assertEqual(main([*command, "--output", str(root / "changed")]), 1)
                 self.assertEqual(convert.call_count, 1)
