@@ -578,7 +578,6 @@ def main(argv=None):
                                  "re-run with --publish"])
         return 1
     run_state.finish("completed", gate_passed=True, publication_status="published_after_approval")
-    run_state.finish("completed", gate_passed=True, publication_status="published_after_approval")
     print(f"[daily] PUBLISHED ({why}).")
     print_report(date, paste_found=paste_found,
                  paste_count=paste_count, stats=stats,
