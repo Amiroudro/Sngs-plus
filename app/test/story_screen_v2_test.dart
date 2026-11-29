@@ -595,7 +595,9 @@ void main() {
       expect(find.text('পরীক্ষার নোট'), findsNothing);
       await tester.scrollUntilVisible(find.text('গভীর প্রস্তুতি'), 800);
       expect(tester.takeException(), isNull);
-    });
+    }, skip: !Directory('../renovated-editions').existsSync()
+        ? 'generated renovated-editions fixtures are not checked into this repository'
+        : null);
 
     testWidgets('converted story with no institutions omits the section',
         (tester) async {
@@ -611,7 +613,9 @@ void main() {
       await tester.scrollUntilVisible(find.text('আরও জানুন'), 800);
       expect(find.text('আরও জানুন'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    });
+    }, skip: !Directory('../renovated-editions').existsSync()
+        ? 'generated renovated-editions fixtures are not checked into this repository'
+        : null);
 
     testWidgets('Edition 11 story (no module) renders as before',
         (tester) async {
