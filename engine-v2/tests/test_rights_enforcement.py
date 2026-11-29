@@ -59,6 +59,26 @@ class RightsRegistryTests(unittest.TestCase):
         self.assertFalse(rights_registry.metadata_decision(
             "https://publisher.example/story", self.registry)[0])
 
+    def test_pending_metadata_permission_is_denied(self):
+        self.registry["publishers"]["publisher.example"]["metadata_status"] = "pending"
+        self.assertFalse(rights_registry.metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_pending_page_metadata_permission_is_denied(self):
+        self.registry["publishers"]["publisher.example"]["page_metadata_status"] = "pending"
+        self.registry["publishers"]["publisher.example"]["body_status"] = "not_permitted"
+        self.assertFalse(rights_registry.page_metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_malformed_publisher_record_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.json"
+            path.write_text(
+                '{"version": 1, "publishers": {"publisher.example": []}}',
+                encoding="utf-8")
+            with self.assertRaises(ValueError):
+                rights_registry.load_registry(path)
+
     def test_missing_automated_processing_scope_denied(self):
         self.registry["publishers"]["publisher.example"]["automated_processing_scope"] = ""
         self.assertFalse(rights_registry.metadata_decision(
@@ -76,6 +96,7 @@ class RightsRegistryTests(unittest.TestCase):
 
     def test_page_metadata_scope_must_explicitly_include_title(self):
         self.registry["publishers"]["publisher.example"]["page_metadata_fields"] = ["og:image"]
+        self.registry["publishers"]["publisher.example"]["body_status"] = "not_permitted"
         self.assertFalse(rights_registry.page_metadata_decision(
             "https://publisher.example/story", self.registry)[0])
 
@@ -140,6 +161,41 @@ class CollectorEnforcementTests(unittest.TestCase):
         self.assertIsNone(result)
         fetch.assert_not_called()
         self.assertIn("rights registry", report["test"]["status"])
+
+    def test_body_permission_denial_prevents_network_request(self):
+        article = {"url": "https://publisher.example/story"}
+        with patch.object(rights_registry, "body_decision",
+                          return_value=(False, "no body licence")), \
+             patch.object(common, "fetch_text") as fetch:
+            ok, tried = step1_collect.fetch_bodies_for_kept([article])
+        self.assertEqual((ok, tried), (0, 0))
+        fetch.assert_not_called()
+        self.assertIn("rights denied", article["body_error"])
+
+    def test_page_permission_denial_prevents_network_request(self):
+        with patch.object(rights_registry, "page_metadata_decision",
+                          return_value=(False, "page metadata pending")), \
+             patch.object(common, "fetch_text") as fetch:
+            title, image = step1_collect._resolve_one_page({
+                "url": "https://publisher.example/story"
+            })
+        self.assertEqual((title, image), ("", ""))
+        fetch.assert_not_called()
+
+    def test_image_metadata_is_not_extracted_without_its_own_permission(self):
+        html = ('<meta property="og:title" content="Headline">'
+                '<meta property="og:image" content="https://publisher.example/image.jpg">')
+        with patch.object(rights_registry, "page_metadata_decision",
+                          return_value=(True, "approved")), \
+             patch.object(rights_registry, "image_metadata_decision",
+                          return_value=(False, "image metadata pending")), \
+             patch.object(common, "robots_allowed", return_value=True), \
+             patch.object(common, "fetch_text", return_value=html):
+            title, image = step1_collect._resolve_one_page({
+                "url": "https://publisher.example/story"
+            })
+        self.assertEqual(title, "Headline")
+        self.assertEqual(image, "")
 
     def test_discovery_route_still_requires_item_publisher_rights(self):
         registry = {"version": 1, "policy": {"discovery_hosts": ["search.example"]},
