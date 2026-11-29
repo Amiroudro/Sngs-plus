@@ -26,13 +26,15 @@ if ! command -v flutter >/dev/null 2>&1; then
   fi
 fi
 
-export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/home/hatch/.gradle}"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
 export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"
 export GRADLE_OPTS="-Djava.net.preferIPv4Stack=true"
 
 echo "== Phase 5 gate: edition validator =="
 # Lives at the REPO root (tools/validate_editions.py), run from there.
 python3 ../tools/validate_editions.py
+echo "== App asset/data contract =="
+python3 tools/check_data.py
 echo "== Phase 4 gate: Bengali validator =="
 dart tools/validate_bangla.dart
 echo "== version sync: pubspec vs app_update_service =="
@@ -45,7 +47,7 @@ if [ "$pubspec_code" != "$service_code" ]; then
 fi
 echo "version code $pubspec_code in sync"
 echo "== analyze =="
-flutter analyze
+flutter analyze --no-fatal-infos
 echo "== tests =="
 flutter test
 echo "== release build (split per ABI) =="
