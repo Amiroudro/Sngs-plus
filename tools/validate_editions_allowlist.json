@@ -114,7 +114,8 @@
     "unhedged": "adjective ('unhedged exposure'); 13 Nov",
     "submerged": "adjective ('submerged homestead'); 16 Nov",
     "concerted": "adjective ('concerted efforts'); 18 Nov",
-    "concentrated": "adjective ('concentrated in fewer companies'); 18 Nov"
+    "concentrated": "adjective ('concentrated in fewer companies'); 18 Nov",
+    "innings": "irregular invariant cricket noun; the singular and plural form is 'innings' (a team's turn to bat)."
   },
   "notes": [
     "BN key_facts[].original is the raw figure text AS WRITTEN IN THE BN FILE (Bengali text, Bangla digits) -- never the English figure. Reason: tools/validate_bangla.dart scans every string in bn-*.json and flags Latin digits / 'Tk' / English months, so an English original would break Phase 4 validation and no allowlist entry may be added for it. The English figure stays available in the EN story's key_facts for runtime use. The validator enforces this (BN originals must contain no [0-9], no 'Tk', no English month). A one-off patch (2026-11-11, /tmp/fix-bn-originals.py) corrected the 458 BN tiles that the first Phase 5 apply had written with English originals; phase5-data.py now derives BN originals from BN text.",
