@@ -507,13 +507,14 @@ def main():
                    ROOT / "engine" / "runs" / "tracker.md",
                    ENGINE_V2 / "runs" / "tracker.md",
                    LIVE_RUN / f"review-v2-{DATE}.json"]
-    _before = {str(p): sha(p) for p in _live_paths}
+    snapshot = lambda path: sha(path) if path.exists() else None
+    _before = {str(p): snapshot(p) for p in _live_paths}
     test_gate_reproduction()
     test_publish_refusals()
     test_publish_success_scratch()
     test_v2_run_counter()
     test_image_url_gate()
-    _after = {str(p): sha(p) for p in _live_paths}
+    _after = {str(p): snapshot(p) for p in _live_paths}
     _LIVE_UNTOUCHED = _before == _after
     # Live-untouched check runs here (not inside test 5): the flag is
     # only computed after the whole suite has run.
