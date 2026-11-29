@@ -247,28 +247,63 @@ def run(date, fresh=False, resume=False):
           f"{len(editorial_articles)} editorial articles set aside")
 
     # ---- Step 2 ------------------------------------------------------
-    run_state.record_stage("step2_prefilter", "running", inputs={"date": date, "articles_sha256": sha256_file(articles_path)})
-    prefiltered, log = prefilter_batch(articles)
-    _save_json(outdir / f"prefiltered-{date}.json",
-               {"date": date, "articles": prefiltered,
-                "deprioritised": len(log)})
-    write_log(log, date, outdir)
-    stats["deprioritised"] = len(log)
-    run_state.record_stage("step2_prefilter", "complete", inputs={"date": date, "articles_sha256": sha256_file(articles_path)}, outputs=[outdir / f"prefiltered-{date}.json"], metrics={"deprioritised": len(log), "retained": len(prefiltered)})
-    print(f"[run] step2: {len(log)} deprioritised (logged, none deleted)")
+    prefilter_inputs = {
+        "date": date,
+        "articles_sha256": sha256_file(articles_path),
+        "prefilter_code_sha256": sha256_file(HERE / "step2_prefilter.py"),
+        "rules_sha256": sha256_file(HERE / "rules" / "RULES.md"),
+    }
+    prefiltered_path = outdir / f"prefiltered-{date}.json"
+    prefilter_log_path = outdir / f"prefilter-log-{date}.md"
+    if resume and run_state.reusable("step2_prefilter", prefilter_inputs):
+        prefilter_doc = _load_json(prefiltered_path)
+        prefiltered = prefilter_doc.get("articles", [])
+        deprioritised = prefilter_doc.get("deprioritised", 0)
+        log = []
+        run_state.event("stage_reused", stage="step2_prefilter",
+                        output=prefiltered_path.name)
+    else:
+        run_state.record_stage("step2_prefilter", "running", inputs=prefilter_inputs)
+        prefiltered, log = prefilter_batch(articles)
+        _save_json(prefiltered_path, {"date": date, "articles": prefiltered,
+                                      "deprioritised": len(log)})
+        prefilter_log_path = write_log(log, date, outdir)
+        deprioritised = len(log)
+        run_state.record_stage(
+            "step2_prefilter", "complete", inputs=prefilter_inputs,
+            outputs=[prefiltered_path, prefilter_log_path],
+            metrics={"deprioritised": deprioritised,
+                     "retained": len(prefiltered)})
+    stats["deprioritised"] = deprioritised
+    print(f"[run] step2: {deprioritised} deprioritised (logged, none deleted)")
 
     # ---- Step 3 (cluster mains only) ---------------------------------
-    run_state.record_stage("step3_decisions", "running", inputs={"date": date, "clusters": len(clusters)})
-    decisions = decide_batch(main_articles)
-    _save_json(outdir / f"decisions-{date}.json",
-               {"date": date, "decided": len(decisions),
-                "decisions": decisions})
+    decisions_path = outdir / f"decisions-{date}.json"
+    decision_inputs = {
+        "date": date,
+        "articles_sha256": sha256_file(articles_path),
+        "clusters_sha256": sha256_file(clusters_path) if clusters_path.is_file() else "missing",
+        "decision_code_sha256": sha256_file(HERE / "step3_decide.py"),
+        "rules_sha256": sha256_file(HERE / "rules" / "RULES.md"),
+    }
+    if resume and run_state.reusable("step3_decisions", decision_inputs):
+        decisions = _load_json(decisions_path).get("decisions", [])
+        run_state.event("stage_reused", stage="step3_decisions",
+                        output=decisions_path.name)
+    else:
+        run_state.record_stage("step3_decisions", "running", inputs=decision_inputs)
+        decisions = decide_batch(main_articles)
+        _save_json(decisions_path, {"date": date, "decided": len(decisions),
+                                    "decisions": decisions})
+        dist = Counter(d["decision"] for d in decisions)
+        run_state.record_stage("step3_decisions", "complete",
+                               inputs=decision_inputs, outputs=[decisions_path],
+                               metrics=dict(dist))
     dist = Counter(d["decision"] for d in decisions)
     stats["decisions"] = dict(dist)
     print(f"[run] step3: decided {len(decisions)} mains -> {dict(dist)}")
     kept = [d for d in decisions if d["decision"] == "keep"]
     maybe = [d for d in decisions if d["decision"] == "maybe"]
-    run_state.record_stage("step3_decisions", "complete", inputs={"date": date, "clusters": len(clusters)}, outputs=[outdir / f"decisions-{date}.json"], metrics=dict(dist))
     print(f"[run] step3: keep={len(kept)} maybe={len(maybe)} "
           f"reject={dist.get('reject', 0)}")
 
