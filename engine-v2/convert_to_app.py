@@ -548,7 +548,24 @@ def bn_summary_numbers_ok(en_summary, bn_summary):
     return missing
 
 
-def build_story_fields(item, article, day_iso, items_by_id):
+def apply_reviewed_prose(english, bangla, reviewed, story_id):
+    """Use editor-supplied copy while keeping the existing gist gate."""
+    if reviewed is None:
+        return
+    fields = ("headline", "one_liner", "summary", "why_it_matters")
+    for language, story in (("en", english), ("bn", bangla)):
+        layer = reviewed.get(language)
+        if not isinstance(layer, dict) or any(
+            not isinstance(layer.get(field), str) or not layer[field].strip()
+            for field in fields
+        ):
+            raise ValueError(f"{story_id}: reviewed {language} prose needs all four fields")
+        for field in fields:
+            story[field] = clean(layer[field])
+    bangla["translation_status"] = "needs_review"
+
+
+def build_story_fields(item, article, day_iso, items_by_id, *, reviewed_prose=None):
     """EN + BN story fields for one v2 page item. Returns
     (en_story, bn_story, notes)."""
     notes = []
@@ -788,12 +805,13 @@ def build_story_fields(item, article, day_iso, items_by_id):
     # line or mixed-language salad raises here and fails the run --
     # it is never truncated or published silently. See the note on
     # validate_one_liner: v2 BN fact lines usually fail this, by design.
+    apply_reviewed_prose(en_story, bn_story, reviewed_prose, item.get("id") or "?")
     validate_one_liner(en_story["one_liner"], "en", item.get("id") or "?")
     validate_one_liner(bn_story["one_liner"], "bn", item.get("id") or "?")
     return en_story, bn_story, notes
 
 
-def build_editorial_story(ed_item, day_iso, ca_id):
+def build_editorial_story(ed_item, day_iso, ca_id, *, reviewed_prose=None):
     """The মতামত slot as a v1 story. Only headline/source/url/summary
     exist in v2, so every structured field is mechanically derived from
     that one summary sentence -- labelled in the report, no invented
@@ -886,6 +904,7 @@ def build_editorial_story(ed_item, day_iso, ca_id):
         "detail": bn_sanitise(summary_src) if summary_src else bn_sanitise(headline),
     }
     # One-liner gate (2026-11-26 'এক লাইনে' fix): see build_story_fields.
+    apply_reviewed_prose(en_story, bn_story, reviewed_prose, ca_id)
     validate_one_liner(en_story["one_liner"], "en", ca_id)
     validate_one_liner(bn_story["one_liner"], "bn", ca_id)
     return en_story, bn_story, notes
@@ -1251,7 +1270,8 @@ def reviewed_news_order(items, selected_ids, editorial):
 
 def convert(date_str, run_dir, staging_dir, learning_modules=False,
             emit_timeline_map_stats=False, concept_chains_flag=False,
-            reviewed_story_ids=None, reviewed_words=None):
+            reviewed_story_ids=None, reviewed_words=None,
+            reviewed_prose=None, reviewed_editorial_prose=None):
     day = datetime.strptime(date_str, "%Y-%m-%d").date()
     day_iso = date_str
     run_dir = Path(run_dir)
@@ -1435,7 +1455,8 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         ca = f"CA{i + 1:02d}"
         ca_of[item["id"]] = ca
         en, bn, notes = build_story_fields(
-            item, by_id.get(item["id"], {}), day_iso, items_by_id)
+            item, by_id.get(item["id"], {}), day_iso, items_by_id,
+            reviewed_prose=(reviewed_prose or {}).get(item["id"]))
         en["id"] = ca
         has_en, has_bn = attach_exam_learning(en, bn, item["id"], learning_stories)
         report["exam_learning"]["english_layers"] += int(has_en)
@@ -1453,7 +1474,8 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         report["notes"].append("editorial article not found in "
                                "articles file; editorial dates fall back "
                                "to the edition date")
-    en_ed, bn_ed, ed_notes = build_editorial_story(ed_item, day_iso, ed_ca)
+    en_ed, bn_ed, ed_notes = build_editorial_story(
+        ed_item, day_iso, ed_ca, reviewed_prose=reviewed_editorial_prose)
     stories_en.append(en_ed)
     stories_bn[ed_ca] = bn_ed
     story_notes[ed_ca] = ed_notes

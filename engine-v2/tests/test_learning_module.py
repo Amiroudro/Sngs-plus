@@ -399,7 +399,7 @@ def test_degenerate_mcqs(ctx):
               f"{ca_id} metadata floor includes the date question")
 
 
-def main():
+def historical_main():
     ctx = build_ctx()
     test_helpers()
     test_gk_file(ctx)
@@ -417,6 +417,41 @@ def main():
         return 1
     print("ALL TESTS PASS")
     return 0
+
+
+def main():
+    if "--historical" in sys.argv:
+        return historical_main()
+    test_helpers()
+    fixture = HERE / "fixtures" / "final_items-2026-11-14.json"
+    item = json.loads(fixture.read_text(encoding="utf-8"))["final_items"][0]
+    en = {
+        "id": "CA01", "headline": item["headline"], "category": "Economy & Banking",
+        "article_date": "2026-11-13", "sources": [{
+            "publication": item["source"], "url": item["url"], "date": "2026-11-13",
+        }],
+    }
+    bn = {"headline": item["headline"], "summary": " ".join(item["fact_lines"])}
+    item["facts_en"] = item["facts"]
+    en["key_facts"] = [
+        {"label": fact["what"], "value": fact["value"], "original": fact["quote"]}
+        for fact in item["facts"]
+    ]
+    en["recall_cards"] = [
+        {"cloze": f"তথ্য {index} অনুযায়ী পরিমাণ ______।", "answer": fact["value"]}
+        for index, fact in enumerate(item["facts"], start=1) if fact["value"]
+    ]
+    context = {"date": "2026-11-13", "ca_id": "CA01", "gk_entries": lm.load_gk_entries()}
+    module, _ = lm.build_module(en, bn, item, context)
+    check(len(module) == 11, "learning module has 11 sections")
+    check(module["topic_gk"] == lm.MARKER, "unmatched topic retains the source-needed marker")
+    check(bool(module["verified_facts"]), "retained facts appear in the learning module")
+    check(len(module["mcq_practice"]) == 4, "learning module has four practice questions")
+    errors = lm.validate_module(module, en, [])
+    check(not errors, f"retained fixture validates: {errors}")
+    invalid = {**module, "mcq_practice": module["mcq_practice"][:3]}
+    check(bool(lm.validate_module(invalid, en, [])), "validator rejects incomplete practice")
+    return int(bool(FAILURES))
 
 
 if __name__ == "__main__":

@@ -303,8 +303,15 @@ def main():
     print("== Step 4/5/6 tests — %s ==" % TODAY)
     test_facts_en()
     test_indian_grouping()
-    articles = load_articles()
-    record("fetched 3 real articles", len(articles) >= 3,
+    if "--live" in sys.argv:
+        articles = load_articles()
+    else:
+        fixture = ENGINE_V2 / "tests" / "fixtures" / "final_items-2026-11-14.json"
+        candidates = json.loads(fixture.read_text(encoding="utf-8"))["final_items"]
+        articles = [{"url": item["url"], "title": item["headline"],
+                     "body": item["body_text"], "published": item["date"]}
+                    for item in candidates[:3]]
+    record("loaded 3 article samples", len(articles) >= 3,
            "%d fetched" % len(articles))
     if len(articles) < 3:
         print("Cannot run the real-article checks without 3 articles.")

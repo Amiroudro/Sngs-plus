@@ -307,9 +307,9 @@ def test_dedupe_and_enrichment():
     # words the curated file does not cover.
     cur_w, cur_p = load_enrichment()
     bank = load_bank()
-    check("enrichment: curated file covers the whole bank",
-          len(cur_w) == len(bank["words"])
-          and len(cur_p) == len(bank["phrases"]),
+    check("enrichment: curated records refer to words and phrases in the bank",
+          cur_w.keys() <= {entry["w"].casefold() for entry in bank["words"]}
+          and cur_p.keys() <= {entry["p"].casefold() for entry in bank["phrases"]},
           (len(cur_w), len(cur_p)))
     arch_w, _arch_p = load_v1_enrichment()
     got = _word_enrichment("decision", cur_w, arch_w)

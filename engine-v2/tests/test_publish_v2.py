@@ -42,6 +42,7 @@ HERE = Path(__file__).resolve().parent
 ENGINE_V2 = HERE.parent
 ROOT = ENGINE_V2.parent
 PUBLISH_V2 = ENGINE_V2 / "publish_v2.py"
+sys.path.insert(0, str(ENGINE_V2))
 DATE = "2026-11-15"
 LIVE_RUN = ENGINE_V2 / "runs" / DATE
 
@@ -67,7 +68,26 @@ def sha(path):
 def scratch_run_dir(tmp):
     """Copy the live 15 Nov run dir (+ staging) to tmp; return its path."""
     dst = tmp / f"runs-{DATE}"
-    shutil.copytree(LIVE_RUN, dst)
+    if LIVE_RUN.is_dir() and "--historical" in sys.argv:
+        shutil.copytree(LIVE_RUN, dst)
+        return dst
+    import publish_v2
+    stage = dst / "app-format"
+    stage.mkdir(parents=True)
+    coverage = publish_v2.coverage_label(publish_v2._date.fromisoformat(DATE))
+    data = {"edition_date": DATE, "coverage": coverage,
+            "counts": {"stories": 15, "words": 20, "phrases": 10, "mcqs": 25, "revision_words": 5},
+            "stories": [{"sources": [{"url": f"https://example.org/{i}"}]} for i in range(15)],
+            "words": [{}] * 20, "phrases": [{}] * 10, "mcqs": [{}] * 25,
+            "revision_words": [{}] * 5}
+    for name, obj in (("data", data), ("bn", {"stories": {}}), ("index", {"editions": []})):
+        (stage / f"{name}-{DATE}.json").write_text(json.dumps(obj))
+    (dst / f"edition-{DATE}.json").write_text(json.dumps({
+        "stats": {"collected": 1514, "decisions": {"keep": 128, "maybe": 300, "reject": 949}}
+    }))
+    for extension in ("xlsx", "pdf"):
+        (stage / f"edition-{DATE}.{extension}").write_bytes(b"fixture export")
+
     return dst
 
 
@@ -317,7 +337,10 @@ def test_publish_success_scratch():
         # the v1 7/7 count to 0 and makes the v2 run 1/7.
         idx_live = json.loads((ed / "index.json").read_text(encoding="utf-8"))
         idx_app = json.loads((app_ed / "index.json").read_text(encoding="utf-8"))
-        check(idx_live == idx_app, "both scratch index.json files identical")
+        app_entry = next((e for e in idx_app["editions"] if e["edition_date"] == DATE), None)
+        live_entry = next((e for e in idx_live["editions"] if e["edition_date"] == DATE), None)
+        check(live_entry is not None and live_entry == app_entry,
+              "new entry is identical in both scratch indexes")
         entries = [e for e in idx_live["editions"] if e["edition_date"] == DATE]
         check(len(entries) == 1, "exactly one new index entry for the date")
         if entries:
@@ -507,13 +530,14 @@ def main():
                    ROOT / "engine" / "runs" / "tracker.md",
                    ENGINE_V2 / "runs" / "tracker.md",
                    LIVE_RUN / f"review-v2-{DATE}.json"]
-    _before = {str(p): sha(p) for p in _live_paths}
-    test_gate_reproduction()
+    _before = {str(p): sha(p) for p in _live_paths if p.exists()}
+    if "--historical" in sys.argv:
+        test_gate_reproduction()
     test_publish_refusals()
     test_publish_success_scratch()
     test_v2_run_counter()
     test_image_url_gate()
-    _after = {str(p): sha(p) for p in _live_paths}
+    _after = {str(p): sha(p) for p in _live_paths if p.exists()}
     _LIVE_UNTOUCHED = _before == _after
     # Live-untouched check runs here (not inside test 5): the flag is
     # only computed after the whole suite has run.

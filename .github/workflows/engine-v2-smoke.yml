@@ -60,3 +60,12 @@ jobs:
           python tests/test_exam_learning_sidecar.py
           python tests/test_metadata_only_archive.py
           python tests/test_publish_metadata_archive.py
+      - name: Run offline engine integration regressions
+        working-directory: engine-v2
+        run: |
+          python tests/test_step1.py
+          python tests/test_step456.py
+          python tests/test_step10.py
+          python tests/test_learning_module.py
+          python tests/test_run_v2_daily.py
+          python tests/test_publish_v2.py

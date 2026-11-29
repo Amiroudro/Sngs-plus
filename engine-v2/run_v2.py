@@ -402,10 +402,10 @@ def run(date, fresh=False):
 
     # ---- Step 10 (vocabulary) ----------------------------------------
     # Deterministic extraction from the kept articles' fact lists;
-    # revision words come from the previous editions' word lists
-    # (last v2 dry-run vocab, else the v1 editions dir).
-    vocab = build_vocab(final_items, date, runs_dir=HERE / "runs",
-                        editions_dir=HERE.parent / "editions", include_candidates=True)
+    # A trial or rejected run does not consume vocabulary. Use the
+    # published archive for novelty and revision history.
+    vocab = build_vocab(final_items, date, editions_dir=HERE.parent / "editions",
+                        include_candidates=True)
     _save_json(outdir / f"vocab-{date}.json", vocab)
     stats["vocab"] = vocab["stats"]
     print(f"[run] step10: {len(vocab['words'])} words, "

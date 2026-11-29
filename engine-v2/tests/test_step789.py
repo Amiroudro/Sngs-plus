@@ -102,7 +102,9 @@ KNOWN_ORGS = ["Bangladesh Bank", "World Bank", "IMF", "United Nations",
 
 
 def fetch_rss_items():
-    """Return [{title, description, pubDate, source}] from Bing News RSS."""
+    """Use the retained fixture unless a live probe is explicitly requested."""
+    if "--live" not in sys.argv:
+        return list(FALLBACK_ITEMS), True
     try:
         req = urllib.request.Request(RSS_URL, headers=UA)
         with urllib.request.urlopen(req, timeout=20) as resp:

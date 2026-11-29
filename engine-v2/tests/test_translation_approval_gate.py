@@ -36,6 +36,33 @@ class TranslationApprovalGateTests(unittest.TestCase):
                 "url": "https://example.com/editorial",
             }, "2026-11-15", "ED01")
 
+    def test_reviewed_editorial_gist_uses_supplied_bangla(self):
+        prose = {
+            "en": {
+                "headline": "Editorial on policy reform",
+                "one_liner": "The writer argues for changes to public policy.",
+                "summary": "The editorial calls for a review of the existing policy.",
+                "why_it_matters": "Candidates can practice explaining the proposed change.",
+            },
+            "bn": {
+                "headline": "নীতি সংস্কার নিয়ে সম্পাদকীয়",
+                "one_liner": "লেখক সরকারি নীতি সংস্কারের পক্ষে যুক্তি দিয়েছেন।",
+                "summary": "সম্পাদকীয়তে বর্তমান নীতি পর্যালোচনার আহ্বান জানানো হয়েছে।",
+                "why_it_matters": "প্রস্তাবিত পরিবর্তন ব্যাখ্যা করার অনুশীলন করা যায়।",
+            },
+        }
+        _, bangla, _ = build_editorial_story({
+            "headline": "Editorial headline",
+            "summary": "The writer argues for policy reform.",
+            "source": "Example",
+            "url": "https://example.com/editorial",
+        }, "2026-11-15", "ED01", reviewed_prose=prose)
+        self.assertEqual(bangla["one_liner"], prose["bn"]["one_liner"])
+        self.assertEqual(bangla["translation_status"], "needs_review")
+        prose["bn"]["one_liner"] = prose["en"]["one_liner"]
+        with self.assertRaisesRegex(ValueError, "BN one_liner"):
+            build_editorial_story({}, "2026-11-15", "ED01", reviewed_prose=prose)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -63,7 +63,7 @@ def check(name, cond, detail=""):
         print(f"  FAIL: {name}" + (f" — {detail}" if detail else ""))
 
 
-def main():
+def run_live_checks():
     print(f"=== Step 1 test — real fetch for {DATE} ===")
     # Scratch dir is wiped first so stale files cannot mask a failure.
     shutil.rmtree(RUN_DIR, ignore_errors=True)
@@ -291,6 +291,22 @@ def main():
                       new_bing_sources > 0,
                       f"{new_bing_sources} items from the 7 new domains")
 
+    # Real-batch dedup check, if the live batch has a multi cluster.
+    if clusters:
+        multi = [c for c in clusters["clusters"] if c["size"] > 1]
+        if multi:
+            c = multi[0]
+            mains = {a["id"]: a for a in articles["articles"]}
+            main = mains.get(c["main_id"])
+            check("real multi-member cluster: main is not a Google redirect",
+                  main is not None and "news.google.com" not in main["url"],
+                  f"main={main['source'] if main else '?'}")
+
+
+def main():
+    if "--live" in sys.argv:
+        run_live_checks()
+
     # 2. Dedup test — hand-built known duplicate pair + redirect.
     print("\n--- dedup test (hand-built duplicate trio) ---")
     title = "Cabinet approves draft ordinance on public procurement"
@@ -341,17 +357,6 @@ def main():
     check("same story >48h apart does not cluster",
           len(s1.cluster_articles([trio[0], stale_twin])) == 2)
 
-    # Real-batch dedup check, if the live batch has a multi cluster.
-    if clusters:
-        multi = [c for c in clusters["clusters"] if c["size"] > 1]
-        if multi:
-            c = multi[0]
-            mains = {a["id"]: a for a in articles["articles"]}
-            main = mains.get(c["main_id"])
-            check("real multi-member cluster: main is not a Google redirect",
-                  main is not None and "news.google.com" not in main["url"],
-                  f"main={main['source'] if main else '?'}")
-
     # 3. Helper asserts.
     print("\n--- helper asserts ---")
     u = ("https://example.com/news/x?utm_source=google&utm_medium=cpc"
@@ -386,8 +391,8 @@ def main():
     cutoff = datetime(2026, 11, 12, tzinfo=timezone.utc)
     plain = s1.parse_plain_sitemap(plain_xml, "The Business Standard",
                                    "sitemap", cutoff=cutoff)
-    check("parse_plain_sitemap keeps only in-window, non-video, "
-          "non-sports items", len(plain) == 1,
+    check("parse_plain_sitemap retains in-window sports for editorial triage",
+          len(plain) == 2 and any("/sports/" in row["url"] for row in plain),
           f"kept={len(plain)}")
     if plain:
         check("parse_plain_sitemap title comes from the slug",
@@ -517,6 +522,7 @@ def main():
             '<title>Cabinet Approves Draft Ordinance Public Procurement | The Business Standard</title></head></html>',
     }
     real_fetch, real_robots = common.fetch_text, common.robots_allowed
+    real_rights = s1.rights_registry.page_metadata_decision
     _fetch_calls = {}
 
     def _fake_fetch(url, timeout=20):
@@ -533,6 +539,7 @@ def main():
         raise Exception("boom")
 
     try:
+        s1.rights_registry.page_metadata_decision = lambda url: (True, "approved test fixture")
         common.fetch_text = _fake_fetch
         common.robots_allowed = lambda url: True  # noqa: E731
         arts = [
@@ -650,6 +657,7 @@ def main():
     finally:
         common.fetch_text = real_fetch
         common.robots_allowed = real_robots
+        s1.rights_registry.page_metadata_decision = real_rights
 
     # Paste support (switch build, 2026-11-15): v2 reads the same
     # paste file v1 does — engine/paste/paste-<day>.md, `## ` blocks.

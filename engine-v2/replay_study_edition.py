@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from convert_to_app import convert, load_json, save_json
+from prepare_study_review import artifact_hashes
 from study_selection import build_selection_review
 
 
@@ -42,6 +43,9 @@ def main(argv=None):
             print("Replay held. See study-selection.json for story and vocabulary shortfalls.")
             return 1
 
+        if candidates.get("input_sha256") != artifact_hashes(args.run_dir, edition_date):
+            raise ValueError("retained run files differ from the editorial worksheet")
+
         # Select from the existing Step 10 records so every quiz and UI field
         # retains the established app format.
         vocab_file = args.run_dir / f"vocab-{edition_date}.json"
@@ -64,10 +68,16 @@ def main(argv=None):
             ):
                 raise ValueError(f"reviewed example, meaning or source differs from run: {key}")
             selected_words.append(record)
+        selected_ids = set(review["briefing_story_ids"])
+        prose = {item["story_id"]: item.get("prose") for item in candidates["stories"]
+                 if item["story_id"] in selected_ids}
+        if not all(prose.values()) or not editorial_review.get("prose"):
+            raise ValueError("each selected story and editorial needs reviewed bilingual prose")
         report, _, _, _ = convert(
             edition_date, args.run_dir, args.output / "app-format",
             learning_modules=True, reviewed_story_ids=review["briefing_story_ids"],
-            reviewed_words=selected_words,
+            reviewed_words=selected_words, reviewed_prose=prose,
+            reviewed_editorial_prose=editorial_review["prose"],
         )
         return int(any(not check["ok"] for check in report["self_checks"]))
     except (OSError, ValueError, TypeError, KeyError) as error:

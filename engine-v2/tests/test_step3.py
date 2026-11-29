@@ -546,6 +546,9 @@ def test_real_batch():
     print("== real batch (~30 headlines) ==")
     arts, src = _load_step1_batch()
     if arts is None:
+        if "--live" not in sys.argv:
+            print("  No retained batch available. Live probe requires --live.")
+            return
         try:
             arts = _fetch_bing_batch(30)
             src = "bing-rss"

@@ -85,7 +85,15 @@ validator, rights review and human approval are complete.
 
 ## Exam-first replay
 
-Run a comparison from retained engine artifacts using a new scratch output directory.
+Prepare a blank review worksheet from the retained files. Review it against
+the source evidence and the exam references before running the replay.
+
+```bash
+python3 engine-v2/prepare_study_review.py --date 2026-11-29 --run-dir /path/to/retained-run --published-editions editions --output /path/to/reviewed.json
+```
+
+The worksheet records SHA-256 hashes of its run inputs. A replay rejects
+changed inputs. Use a new scratch output directory for each comparison.
 
 ```bash
 python3 engine-v2/replay_study_edition.py --date 2026-11-29 \
@@ -96,7 +104,11 @@ python3 engine-v2/replay_study_edition.py --date 2026-11-29 \
 The assessment JSON contains `edition_date`, `editorial` (URL plus evidence
 and Bangla review decisions), `stories` (original run IDs and completed
 assessments), `published_headwords`, and `vocabulary` (reviewed base forms
-with their article URLs and examples). The field names and rubric are defined
+with their article URLs and examples). Each selected story and editorial supplies
+`prose.en` and `prose.bn`, each with `headline`, `one_liner`, `summary`, and
+`why_it_matters`. The converter checks the supplied gists using its normal
+language and sentence rules. The staged overlay still requires approval.
+The field names and rubric are defined
 in `study_selection.py`. Use only verified past-paper references. Step 10
 retains its fresh matched word pool so the editor can qualify words beyond
 the legacy top 20.

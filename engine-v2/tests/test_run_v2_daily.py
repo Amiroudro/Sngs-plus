@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import run_v2_daily as daily
@@ -87,7 +88,7 @@ def _inject_image_url(scratch):
                      encoding="utf-8")
 
 
-def main():
+def historical_main():
     print("== paste check (v2 read_paste_file) ==")
     found, count = daily.paste_check("2026-11-08")
     check("paste file 2026-11-08 found", found is True, f"got {found}")
@@ -258,6 +259,34 @@ def main():
 
     print(f"== {PASS} passed, {FAIL} failed ==")
     return 0 if FAIL == 0 else 1
+
+
+def main():
+    if "--historical" in sys.argv:
+        return historical_main()
+    day = "2026-11-15"
+    with tempfile.TemporaryDirectory() as td:
+        scratch = Path(td)
+        (scratch / f"edition-{day}.json").write_text('{"stats": {}}')
+        (scratch / "app-format").mkdir()
+        args = ["--reuse-run", day, "--run-dir", td]
+        checks = [{"n": n, "pass": True} for n in range(1, 16)]
+        path = scratch / f"review-v2-{day}.json"
+        path.write_text(json.dumps({"checks": checks}))
+        review = daily.read_gate_review(scratch, day)
+        check("read 15 passed checks from gate report", len(review["passed"]) == 15)
+        with patch.object(daily, "run_gate", return_value=(True, review, None)), \
+                patch.object(daily, "try_publish") as publish:
+            check("passing gate stops for review", daily.main(args) == 0)
+            check("explicit publish without approval refuses", daily.main([*args, "--publish"]) != 0)
+            publish.assert_not_called()
+        checks[-1]["pass"] = False
+        path.write_text(json.dumps({"checks": checks}))
+        review = daily.read_gate_review(scratch, day)
+        with patch.object(daily, "run_gate", return_value=(False, review, None)):
+            check("failed gate stops the run", daily.main(args) != 0)
+        check("no publication marker written", not (scratch / f"published-{day}.json").exists())
+    return int(FAIL > 0)
 
 
 if __name__ == "__main__":
