@@ -1,0 +1,35 @@
+name: Engine v2 regression tests
+
+on:
+  pull_request:
+    paths:
+      - "engine-v2/**"
+      - ".github/workflows/engine-v2-tests.yml"
+  push:
+    branches:
+      - main
+      - "architecture/**"
+      - "engine/**"
+    paths:
+      - "engine-v2/**"
+      - ".github/workflows/engine-v2-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine-v2-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile engine modules
+        run: python -m compileall -q engine-v2
+      - name: Run regression tests
+        run: python -m unittest discover -s engine-v2/tests -v
