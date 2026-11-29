@@ -430,9 +430,7 @@ void main() {
         }
       }
       expect(stories, 225);
-    }, skip: !Directory('../renovated-editions').existsSync()
-        ? 'generated renovated-editions fixtures are not checked into this repository'
-        : null);
+    }, skip: !Directory('../renovated-editions').existsSync());
 
     test('converted v2 shape: sections are list-or-marker, never invented',
         () {
