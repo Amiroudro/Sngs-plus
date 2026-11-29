@@ -206,7 +206,7 @@ P0:
 - Automated processing requires an explicit `automated_processing_uses` entry for the requested operation (currently `metadata_collection`, `page_metadata_extraction`, `body_extraction`, or `image_metadata_extraction`). A free-text scope or body licence alone is not a substitute for an operation grant.
 - Body permission alone does not automatically grant derivative-summary, AI processing, training, republication, image downloading or permanent storage rights.
 - Separate `discovery_host_allowed` from publisher-content permission. Discovery provider results are candidate URLs only and each publisher URL must pass its own registry decision.
-- Robots uncertainty, malformed policy and fetch failure fail closed. Record the reason; never treat unknown as allowed.
+- Robots uncertainty, malformed policy and fetch failure fail closed. Run reports distinguish `robots_unknown` (policy retrieval failed) from `robots_denied` (policy disallows the path); never treat unknown as allowed.
 - Respect paywalls, login walls, bot challenges, access restrictions and publisher rate limits. Cross-host redirects, HTTPS downgrades, and redirects into login/paywall/challenge paths are blocked. No bypass.
 - The shared HTTP transport rejects non-HTTP(S), credentials in URLs, non-standard ports, localhost/private/reserved IPs and mixed public/private DNS answers. It pins validated DNS results to the socket, preserves TLS hostname verification, disables environment proxies, and revalidates each same-host redirect hop.
 - Do not collect or store personal/sensitive data beyond what is necessary for the news record.
