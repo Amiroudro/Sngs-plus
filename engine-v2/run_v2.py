@@ -250,6 +250,7 @@ def run(date, fresh=False, resume=False):
     prefilter_inputs = {
         "date": date,
         "articles_sha256": sha256_file(articles_path),
+        "pipeline_code_sha256": sha256_file(__file__),
         "prefilter_code_sha256": sha256_file(HERE / "step2_prefilter.py"),
         "rules_sha256": sha256_file(HERE / "rules" / "RULES.md"),
     }
@@ -282,6 +283,7 @@ def run(date, fresh=False, resume=False):
     decision_inputs = {
         "date": date,
         "articles_sha256": sha256_file(articles_path),
+        "pipeline_code_sha256": sha256_file(__file__),
         "clusters_sha256": sha256_file(clusters_path) if clusters_path.is_file() else "missing",
         "decision_code_sha256": sha256_file(HERE / "step3_decide.py"),
         "rules_sha256": sha256_file(HERE / "rules" / "RULES.md"),
