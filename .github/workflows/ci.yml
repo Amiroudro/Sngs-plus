@@ -44,6 +44,8 @@ jobs:
 
   flutter-app:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -74,6 +76,18 @@ jobs:
           path: app/test/goldens/**/*.png
           if-no-files-found: error
           retention-days: 1
+      - name: Commit refreshed golden baselines to feature branch
+        if: success() && github.event_name == 'push' && github.ref != 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/test/goldens
+          if git diff --cached --quiet; then
+            echo "Golden baselines are already current."
+          else
+            git commit -m "Refresh Flutter golden baselines [skip ci]"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
       - name: Build unsigned-key fallback release APK
         working-directory: app
         run: flutter build apk --release
