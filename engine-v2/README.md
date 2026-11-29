@@ -117,3 +117,16 @@ The replay writes `study-selection.json` before conversion. A shortfall
 returns a nonzero exit code and leaves the review report. Successful
 conversion writes a draft package under the scratch directory for inspection.
 The replay does not contact publishers, approve translations or publish files.
+
+## Approval for the exact edition package
+
+After the 15-check gate, inspect the staged English edition and Bangla
+overlay. The report contains `package_sha256`. The editor's approval JSON
+for that edition must carry `approved: true`, `claims_reviewed: true`,
+`mcqs_reviewed: true`, `bangla_reviewed: true`, a named `reviewer`, and the
+same `package_sha256`. If the package changes,
+run the gate again and review the new version before issuing approval.
+
+A published v1 delivery contract records the reviewed package digest and
+the canonical Bangla checksum. The edition importer verifies that checksum
+and carries the approved overlay into the app bundle byte for byte.

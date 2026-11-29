@@ -6,7 +6,7 @@ on:
       - "engine-v2/**"
       - ".github/workflows/engine-v2-smoke.yml"
   push:
-    branches: [main]
+    branches: [main, "rebuild/exam-first-engine"]
     paths:
       - "engine-v2/**"
       - ".github/workflows/engine-v2-smoke.yml"

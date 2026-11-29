@@ -39,6 +39,7 @@ jobs:
       - name: Sync and validate published editions
         run: |
           python - <<'PY'
+          import hashlib
           import json
           import re
           import shutil
@@ -77,6 +78,27 @@ jobs:
               # Keep the bundled English edition byte-identical to the canonical archive.
               shutil.copy2(en_path, bn_target / en_name)
               published.append(entry)
+
+              contract = en.get("publication_contract")
+              if contract is not None:
+                  if not isinstance(contract, dict) or contract.get("version") != 1:
+                      raise SystemExit(f"Unsupported edition publication contract: {day}")
+                  if not bn_path.is_file():
+                      raise SystemExit(f"Missing canonical Bangla overlay: {day}")
+                  payload = bn_path.read_bytes()
+                  if hashlib.sha256(payload).hexdigest() != contract.get("bangla_sha256"):
+                      raise SystemExit(f"Bangla overlay checksum mismatch: {day}")
+                  bn = json.loads(payload)
+                  stories = bn.get("stories")
+                  if (bn.get("edition_date") != day or bn.get("language") != "bn"
+                      or not isinstance(stories, dict)
+                      or set(stories) != {story.get("id") for story in en["stories"]}
+                      or any(not isinstance(story, dict) or story.get("translation_status") != "approved"
+                             for story in stories.values())):
+                      raise SystemExit(f"Invalid reviewed Bangla overlay: {day}")
+                  (target / bn_name).write_bytes(payload)
+                  (bn_target / bn_name).write_bytes(payload)
+                  continue
 
               if bn_path.is_file():
                   bn = json.loads(bn_path.read_text(encoding="utf-8"))
@@ -118,7 +140,7 @@ jobs:
               encoding="utf-8"
           )
           app_index = {
-              "editions": [{"edition_date": d, "status": "published"} for d in sorted(dates)],
+              "editions": [{"edition_date": d, "file": f"data-{d}.json", "status": "published"} for d in sorted(dates)],
               "correct_consecutive_editions": index.get("correct_consecutive_editions", 0),
               "correct_rule": index.get("correct_rule", ""),
           }

@@ -57,6 +57,7 @@ row in the v2 tracker (engine-v2/runs/tracker.md) — never in the
 v1 tracker.
 """
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -954,14 +955,31 @@ def gate_tally(checks):
     return passed, failed, unresolved, tally
 
 
+def edition_artifacts(date_str, staging_dir):
+    """Read the exact staged payload and exports associated with an edition."""
+    directory = Path(staging_dir)
+    names = (
+        f"data-{date_str}.json", f"bn-{date_str}.json", f"index-{date_str}.json",
+        f"metadata-only-{date_str}.json", f"edition-{date_str}.xlsx", f"edition-{date_str}.pdf",
+    )
+    return {name: (directory / name).read_bytes() for name in names
+            if (directory / name).is_file()}
+
+
+def edition_fingerprint(artifacts):
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in artifacts.items()}
+    canonical = json.dumps(digests, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def run_check(date_str, run_dir, staging_dir):
+    fingerprint = edition_fingerprint(edition_artifacts(date_str, staging_dir))
     checks, _ctx = check_gate(date_str, run_dir, staging_dir)
+    if fingerprint != edition_fingerprint(edition_artifacts(date_str, staging_dir)):
+        return _refuse("staged edition changed during the check; run the gate again")
     passed, failed, unresolved, tally = gate_tally(checks)
     if passed == 15:
-        verdict = ("READY to publish under the v2 gate (15/15). All v2 "
-                   "editions from Edition 11 onward may auto-publish "
-                   "under Rudro's rule 2026-11-15 "
-                   "(reviewer 'auto-15/15').")
+        verdict = "READY FOR EDITORIAL REVIEW (15/15). Publication needs approval of this package."
     else:
         verdict = ("NOT READY to publish under the v2 gate as written. "
                    + (f"Failing: check {', '.join(str(n) for n in failed)}. " if failed else "")
@@ -979,6 +997,7 @@ def run_check(date_str, run_dir, staging_dir):
         "tally": tally,
         "verdict": verdict,
         "evaluated_by": "publish_v2.py --check",
+        "package_sha256": fingerprint,
     }
     review_path = Path(run_dir) / f"review-v2-{date_str}.json"
     save_json(review_path, review)
@@ -1084,11 +1103,11 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
         appr = load_json(appr_path)
     except Exception as exc:  # noqa: BLE001
         return _refuse(f"{appr_path.name} unreadable ({exc}). Nothing written.")
-    if not isinstance(appr, dict) or not appr.get("approved"):
-        return _refuse(f"approval file says approved="
-                       f"{str(appr.get('approved')).lower()}. "
-                       f"Corrections requested: {appr.get('corrections')}. "
-                       "Nothing written.")
+    if not isinstance(appr, dict):
+        return _refuse("approval file must be a JSON object. Nothing written.")
+    if appr.get("approved") is not True:
+        return _refuse(f"approval file says approved={str(appr.get('approved')).lower()}. "
+                       f"Corrections requested: {appr.get('corrections')}. Nothing written.")
     review_path = run_dir / f"review-v2-{date_str}.json"
     if not review_path.exists():
         return _refuse(f"no {review_path.name} -- run --check first and pass "
@@ -1097,33 +1116,53 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
         review = load_json(review_path)
     except Exception as exc:  # noqa: BLE001
         return _refuse(f"{review_path.name} unreadable ({exc}). Nothing written.")
-    review_checks = review.get("checks", []) or []
+    if not isinstance(review, dict) or review.get("date") != date_str:
+        return _refuse("gate review does not match this edition date. Nothing written.")
+    review_checks = review.get("checks")
+    if not isinstance(review_checks, list) or not all(isinstance(c, dict) for c in review_checks):
+        return _refuse("gate review checks are malformed. Nothing written.")
     n_pass = sum(1 for c in review_checks if c.get("pass") is True)
-    if len(review_checks) != 15 or n_pass != 15:
+    check_ids = sorted(c["n"] for c in review_checks if type(c.get("n")) is int)
+    if n_pass != 15 or check_ids != list(range(1, 16)) or len(review_checks) != 15:
         return _refuse(f"gate review is {n_pass}/15 pass "
                        f"({review.get('tally', 'no tally')}) -- need 15/15. "
                        "Nothing written.")
-    data_path = staging_dir / f"data-{date_str}.json"
-    bn_path = staging_dir / f"bn-{date_str}.json"
-    staged_index_path = staging_dir / f"index-{date_str}.json"
-    for p, what in ((data_path, "staged data file"),
-                    (bn_path, "staged BN file"),
-                    (staged_index_path, "staged index file")):
-        if not p.exists():
-            return _refuse(f"{what} missing: {p}. Nothing written.")
+    reviewer = appr.get("reviewer")
+    review_fields = ("claims_reviewed", "mcqs_reviewed", "bangla_reviewed")
+    if not isinstance(reviewer, str) or not reviewer.strip() or any(
+        appr.get(field) is not True for field in review_fields
+    ):
+        return _refuse("a named editor must approve claims, MCQ answers, and Bangla. Nothing written.")
     try:
-        data = load_json(data_path)
-        bn = load_json(bn_path)
-        staged_index = load_json(staged_index_path)
-    except Exception as exc:  # noqa: BLE001
+        artifacts = edition_artifacts(date_str, staging_dir)
+        digest = edition_fingerprint(artifacts)
+        if review.get("package_sha256") != digest or appr.get("package_sha256") != digest:
+            return _refuse("gate and approval must match the current package digest. Nothing written.")
+        data = json.loads(artifacts[f"data-{date_str}.json"])
+        bn = json.loads(artifacts[f"bn-{date_str}.json"])
+        staged_index = json.loads(artifacts[f"index-{date_str}.json"])
+        archive_bytes = artifacts.get(f"metadata-only-{date_str}.json")
+        archive = json.loads(archive_bytes) if archive_bytes is not None else None
+    except (OSError, ValueError, KeyError) as exc:
         return _refuse(f"staged file unreadable ({exc}). Nothing written.")
-    archive_path = staging_dir / f"metadata-only-{date_str}.json"
-    archive = None
-    if archive_path.exists():
-        try:
-            archive = load_json(archive_path)
-        except (OSError, ValueError) as exc:
-            return _refuse(f"metadata-only archive unreadable ({exc}). Nothing written.")
+    if not all(isinstance(document, dict) for document in (data, bn, staged_index)):
+        return _refuse("staged edition files must be JSON objects. Nothing written.")
+    overlay = bn.get("stories")
+    stories = data.get("stories")
+    if (
+        not isinstance(stories, list) or not stories
+        or not all(isinstance(story, dict) and isinstance(story.get("id"), str)
+                   for story in stories)
+        or not isinstance(overlay, dict)
+        or set(overlay) != {story["id"] for story in stories}
+        or len(overlay) != len(stories)
+        or not all(isinstance(story, dict) for story in overlay.values())
+        or data.get("edition_date") != date_str
+        or bn.get("edition_date") != date_str
+        or bn.get("language") != "bn"
+    ):
+        return _refuse("Bangla overlay does not match the dated English story set. Nothing written.")
+    if archive_bytes is not None:
         archive_error = metadata_archive_validation_error(archive, date_str)
         if archive_error:
             return _refuse(archive_error + " Nothing written.")
@@ -1165,28 +1204,34 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
             edition = None
 
     # --- all gates passed: write ------------------------------------------
-    reviewer = appr.get("reviewer", "Rudro")
     notes = appr.get("notes", "")
     data["status"] = "published"
     data["approved_by"] = reviewer
     data["approval_notes"] = notes
     data["edition_day"] = day.strftime("%A")
+    for story in overlay.values():
+        story["translation_status"] = "approved"
+    bn_bytes = (json.dumps(bn, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    data["publication_contract"] = {
+        "version": 1,
+        "reviewed_package_sha256": digest,
+        "bangla_sha256": hashlib.sha256(bn_bytes).hexdigest(),
+    }
     save_json(editions_dir / f"data-{date_str}.json", data)
     if archive is not None:
         save_json(editions_dir / f"metadata-only-{date_str}.json", archive)
-    # The app reads its asset copy; the validator requires it to be
-    # byte-identical to the canonical edition.
     save_json(app_editions_dir / f"data-{date_str}.json", data)
-    save_json(app_editions_dir / f"bn-{date_str}.json", bn)
+    (editions_dir / f"bn-{date_str}.json").write_bytes(bn_bytes)
+    (app_editions_dir / f"bn-{date_str}.json").write_bytes(bn_bytes)
     log(f"copied data-{date_str}.json -> editions/ and app/assets/editions/; "
         f"bn-{date_str}.json -> app/assets/editions/")
 
     # xlsx/pdf exports, if the staging dir has them.
     exports = []
     for ext in ("xlsx", "pdf"):
-        src = staging_dir / f"edition-{date_str}.{ext}"
-        if src.exists():
-            shutil.copy2(src, editions_dir / f"edition-{date_str}.{ext}")
+        export_name = f"edition-{date_str}.{ext}"
+        if export_name in artifacts:
+            (editions_dir / export_name).write_bytes(artifacts[export_name])
             exports.append(f"edition-{date_str}.{ext}")
         else:
             log(f"no staged edition-{date_str}.{ext} -- not copied "

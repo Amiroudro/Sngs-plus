@@ -211,7 +211,7 @@ def read_approval(run_dir, date):
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception as e:
         return False, f"approval file unreadable: {e}"
-    if data.get("approved") is True:
+    if isinstance(data, dict) and data.get("approved") is True:
         reviewer = data.get("reviewer", "unknown reviewer")
         return True, f"approved by {reviewer}"
     return False, "approval file says approved: false"

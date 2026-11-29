@@ -77,10 +77,14 @@ def scratch_run_dir(tmp):
     coverage = publish_v2.coverage_label(publish_v2._date.fromisoformat(DATE))
     data = {"edition_date": DATE, "coverage": coverage,
             "counts": {"stories": 15, "words": 20, "phrases": 10, "mcqs": 25, "revision_words": 5},
-            "stories": [{"sources": [{"url": f"https://example.org/{i}"}]} for i in range(15)],
+            "stories": [{"id": f"CA{i + 1:02}", "sources": [{"url": f"https://example.org/{i}"}]}
+                        for i in range(15)],
             "words": [{}] * 20, "phrases": [{}] * 10, "mcqs": [{}] * 25,
             "revision_words": [{}] * 5}
-    for name, obj in (("data", data), ("bn", {"stories": {}}), ("index", {"editions": []})):
+    bangla = {"edition_date": DATE, "language": "bn",
+              "stories": {story["id"]: {"translation_status": "needs_review"}
+                          for story in data["stories"]}}
+    for name, obj in (("data", data), ("bn", bangla), ("index", {"editions": []})):
         (stage / f"{name}-{DATE}.json").write_text(json.dumps(obj))
     (dst / f"edition-{DATE}.json").write_text(json.dumps({
         "stats": {"collected": 1514, "decisions": {"keep": 128, "maybe": 300, "reject": 949}}
@@ -290,9 +294,13 @@ def test_publish_success_scratch():
         ed, app_ed, tracker = scratch_trees(tmp)
 
         # Approval file + synthetic green review (15/15), scratch only.
+        from publish_v2 import edition_artifacts, edition_fingerprint
+        package = edition_fingerprint(edition_artifacts(DATE, run_dir / "app-format"))
         (run_dir / f"approval-{DATE}.json").write_text(
             json.dumps({"approved": True, "reviewer": "Rudro",
-                        "notes": "test approval -- synthetic green review"},
+                        "notes": "test approval -- synthetic green review",
+                        "bangla_reviewed": True, "claims_reviewed": True, "mcqs_reviewed": True,
+                        "package_sha256": package},
                        ensure_ascii=False), encoding="utf-8")
         green = {
             "date": DATE, "edition": "synthetic green fixture (test only)",
@@ -302,10 +310,28 @@ def test_publish_success_scratch():
             "checks": [{"n": n, "check": f"check {n}", "detail": "fixture",
                         "pass": True} for n in range(1, 16)],
             "tally": "15/15 pass",
+            "package_sha256": package,
             "verdict": "READY (synthetic fixture)",
         }
         (run_dir / f"review-v2-{DATE}.json").write_text(
             json.dumps(green, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        approval_path = run_dir / f"approval-{DATE}.json"
+        approval = json.loads(approval_path.read_text(encoding="utf-8"))
+        approval_path.write_text(json.dumps({**approval, "mcqs_reviewed": False}), encoding="utf-8")
+        incomplete = run_pub(_publish_args(tmp, run_dir, ed, app_ed, tracker))
+        check(incomplete.returncode != 0 and "MCQ answers" in incomplete.stdout,
+              "passing structural checks cannot substitute for content review")
+        approval_path.write_text(json.dumps(approval), encoding="utf-8")
+
+        overlay_path = run_dir / "app-format" / f"bn-{DATE}.json"
+        original = overlay_path.read_bytes()
+        overlay_path.write_bytes(original + b" ")
+        tampered = run_pub(_publish_args(tmp, run_dir, ed, app_ed, tracker))
+        check(tampered.returncode != 0 and "package digest" in tampered.stdout,
+              "changed overlay cannot reuse an earlier approval")
+        check(not (ed / f"data-{DATE}.json").exists(), "tampered package wrote nothing")
+        overlay_path.write_bytes(original)
 
         proc = run_pub(_publish_args(tmp, run_dir, ed, app_ed, tracker))
         check(proc.returncode == 0,
@@ -319,9 +345,19 @@ def test_publish_success_scratch():
               "data file copied to scratch app/assets/editions/ (asset copy)")
         check((app_ed / f"bn-{DATE}.json").exists(),
               "bn file copied to scratch app/assets/editions/")
+        check((ed / f"bn-{DATE}.json").read_bytes() == (app_ed / f"bn-{DATE}.json").read_bytes(),
+              "canonical and bundled Bangla files are byte-identical")
         if (ed / f"data-{DATE}.json").exists():
             pub = json.loads((ed / f"data-{DATE}.json").read_text(encoding="utf-8"))
             check(pub.get("status") == "published", "published data status published")
+            contract = pub["publication_contract"]
+            final_bn = (ed / f"bn-{DATE}.json").read_bytes()
+            check(contract["version"] == 1 and contract["reviewed_package_sha256"] == package
+                  and contract["bangla_sha256"] == hashlib.sha256(final_bn).hexdigest(),
+                  "publication contract identifies the approved package and Bangla bytes")
+            check(all(story["translation_status"] == "approved"
+                      for story in json.loads(final_bn)["stories"].values()),
+                  "published overlay carries the reviewed status")
             check(pub.get("edition_day") == "Sunday",
                   "published data edition_day Sunday (2026-11-15)")
             check(pub.get("approval_notes") == "test approval -- synthetic green review",
