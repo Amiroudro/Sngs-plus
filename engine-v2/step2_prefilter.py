@@ -17,6 +17,8 @@ import re
 import sys
 from pathlib import Path
 
+from run_state import atomic_write_bytes
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rules_loader import load_rules
 
@@ -95,7 +97,7 @@ def write_log(log, date, outdir):
         lines.append(f"- [{e['id']}] {e['title']} — {e['source']} "
                      f"(matched: {e['reason']})")
         lines.append(f"  {e['url']}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_bytes(path, ("\n".join(lines) + "\n").encode("utf-8"))
     return path
 
 

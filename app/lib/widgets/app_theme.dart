@@ -566,6 +566,7 @@ ThemeData buildLightTheme() {
   );
   return ThemeData(
     colorScheme: scheme,
+    fontFamily: 'HindSiliguri',
     scaffoldBackgroundColor: AppColors.paper,
     useMaterial3: true,
     textTheme: const TextTheme(
@@ -747,6 +748,7 @@ ThemeData buildDarkTheme() {
   );
   return ThemeData(
     colorScheme: scheme,
+    fontFamily: 'HindSiliguri',
     scaffoldBackgroundColor: AppColors.darkPaper,
     useMaterial3: true,
     textTheme: const TextTheme(

@@ -49,9 +49,10 @@ URLs. v1 (engine/) is frozen and is never touched or imported.
 Usage:
   python3 run_v2_daily.py [--date YYYY-MM-DD] [--dry-run]
   python3 run_v2_daily.py [--date YYYY-MM-DD] --publish
+  python3 run_v2_daily.py --resume [--date YYYY-MM-DD]
   python3 run_v2_daily.py --reuse-run YYYY-MM-DD [--run-dir DIR]
                           [--dry-run | --publish]
---date defaults to today (Asia/Dhaka). --dry-run is the same as the
+--resume reuses only a verified Step 1 checkpoint whose collector, transport and rights-ledger fingerprints still match; later steps are rebuilt. --date defaults to today (Asia/Dhaka). --dry-run is the same as the
 default stop-at-gate behaviour, made explicit. --reuse-run skips
 steps 1-4 and gates an existing run dir (how a past dry run is
 exercised without a fresh ~6-minute fetch); --run-dir points it at
@@ -70,6 +71,9 @@ ROOT = HERE.parent
 EDITIONS_DIR = ROOT / "editions"
 RUNS_DIR = HERE / "runs"
 PUBLISH_SCRIPT = HERE / "publish_v2.py"
+sys.path.insert(0, str(HERE))
+from run_state import (RunState, artifact_manifest, atomic_write_json,
+                       exclusive_run_lock)
 CONVERT_SCRIPT = HERE / "convert_to_app.py"
 EXPORT_SCRIPT = HERE / "export_app_format.py"
 
@@ -161,6 +165,25 @@ def publish_argv(date, run_dir):
                  "--date", date, "--run-dir", str(run_dir)], "")
     return [sys.executable, str(PUBLISH_SCRIPT), "--publish",
             "--date", date], ""
+
+
+def write_edition_manifest(run_dir, date):
+    """Checksum every edition output, including staged JSON, Markdown, XLSX and PDF."""
+    run_dir = Path(run_dir)
+    manifest_path = run_dir / f"artifact-manifest-{date}.json"
+    excluded = {
+        "run-state.json", "run-events.jsonl", ".run.lock",
+        f"artifact-manifest-{date}.json",
+        f"review-v2-{date}.json", f"approval-{date}.json",
+    }
+    files = sorted(
+        path for path in run_dir.rglob("*")
+        if path.is_file() and path.name not in excluded
+        and not path.name.endswith(".tmp")
+    )
+    manifest = artifact_manifest(files, base_dir=run_dir)
+    atomic_write_json(manifest_path, manifest)
+    return manifest_path, manifest
 
 
 def read_gate_review(run_dir, date):
@@ -349,12 +372,14 @@ def try_publish(date, run_dir):
     return True, why
 
 
-def main(argv=None):
+def _main_unlocked(argv=None):
     ap = argparse.ArgumentParser(
         description="Sarangsho Plus engine v2 daily orchestrator "
                     "(stops at the human gate; never auto-publishes)")
     ap.add_argument("--date", default=None,
                     help="edition date YYYY-MM-DD (default: today Asia/Dhaka)")
+    ap.add_argument("--resume", action="store_true",
+                    help="resume collection from a verified checkpoint; rebuild later steps")
     ap.add_argument("--publish", action="store_true",
                     help="publish only with an approval file "
                          "(runs/<date>/approval-<date>.json, approved: true)")
@@ -377,6 +402,9 @@ def main(argv=None):
     if args.reuse_run and not DATE_RE.match(args.reuse_run):
         print(f"[daily] bad --reuse-run {args.reuse_run!r}: use YYYY-MM-DD")
         return 2
+    if args.resume and args.reuse_run:
+        print("[daily] --resume and --reuse-run cannot be combined")
+        return 2
     if args.run_dir and not args.reuse_run:
         print("[daily] --run-dir is only for --reuse-run")
         return 2
@@ -390,6 +418,8 @@ def main(argv=None):
         staging = run_dir / "app-format"
     date = reuse_date if args.reuse_run else date
 
+    run_state = RunState(run_dir)
+    run_state.event("orchestrator_started", date=date, reuse=bool(args.reuse_run))
     paste_found, paste_count = False, 0
     stats = {}
     missing = []
@@ -449,8 +479,13 @@ def main(argv=None):
         sys.path.insert(0, str(HERE))
         try:
             import run_v2
-            stats = run_v2.run(date, fresh=True)
+            pipeline_inputs = {"date": date, "fresh": not args.resume, "resume": args.resume}
+            run_state.record_stage("v2_pipeline", "running", inputs=pipeline_inputs)
+            stats = run_v2.run(date, fresh=not args.resume, resume=args.resume)
+            run_state.record_stage("v2_pipeline", "complete", inputs=pipeline_inputs, metrics=stats)
         except Exception as e:
+            run_state.record_stage("v2_pipeline", "failed", inputs={"date": date, "fresh": not args.resume, "resume": args.resume}, error=e)
+            run_state.finish("failed", failed_stage="v2_pipeline")
             print(f"[daily] v2 run FAILED: {e}")
             print_report(date, paste_found=paste_found,
                          paste_count=paste_count, stats={},
@@ -466,11 +501,14 @@ def main(argv=None):
               f"{stats.get('page_items')} items")
 
         # ---- Step 3: convert to app format (staging only) -----------
+        run_state.record_stage("convert", "running", inputs={"date": date})
         rc, _ = run_cmd([sys.executable, str(CONVERT_SCRIPT),
                          "--date", date, "--run-dir", str(run_dir),
                          "--staging", str(staging)],
                         "convert (convert_to_app.py)")
         if rc != 0:
+            run_state.record_stage("convert", "failed", inputs={"date": date}, error="converter exited non-zero")
+            run_state.finish("failed", failed_stage="convert")
             print_report(date, paste_found=paste_found,
                          paste_count=paste_count, stats=stats,
                          gate=None, published=False,
@@ -482,10 +520,15 @@ def main(argv=None):
                                      "Asia/Dhaka if not fixable"])
             return 1
 
+        run_state.record_stage("convert", "complete", inputs={"date": date})
+
         # ---- Step 4: XLSX + PDF exports ------------------------------
+        run_state.record_stage("export", "running", inputs={"date": date})
         rc, _ = run_cmd([sys.executable, str(EXPORT_SCRIPT),
                          "--date", date], "export (export_app_format.py)")
         if rc != 0:
+            run_state.record_stage("export", "failed", inputs={"date": date}, error="exporter exited non-zero")
+            run_state.finish("failed", failed_stage="export")
             print_report(date, paste_found=paste_found,
                          paste_count=paste_count, stats=stats,
                          gate=None, published=False,
@@ -495,9 +538,23 @@ def main(argv=None):
                          next_steps=["fix the export step and re-run"])
             return 1
 
+    if not args.reuse_run:
+        run_state.record_stage("export", "complete", inputs={"date": date})
+    run_state.record_stage("gate", "running", inputs={"date": date})
+    manifest_path, edition_manifest = write_edition_manifest(run_dir, date)
+    run_state.record_stage(
+        "edition_manifest", "complete", inputs={"date": date},
+        outputs=[manifest_path],
+        metrics={"artifact_count": len(edition_manifest["artifacts"]),
+                 "manifest_fingerprint": edition_manifest["manifest_fingerprint"]})
+    print(f"[daily] edition manifest: {manifest_path} "
+          f"({edition_manifest['manifest_fingerprint']})")
+
     # ---- Step 5: gate (never overridden, never hand-fixed) ----------
     gate_ok, review, gate_error = run_gate(date, run_dir)
     if gate_error:
+        run_state.record_stage("gate", "failed", inputs={"date": date}, error=gate_error)
+        run_state.finish("failed", failed_stage="gate")
         print(f"[daily] GATE could not run: {gate_error}")
         print_report(date, paste_found=paste_found,
                      paste_count=paste_count, stats=stats,
@@ -507,8 +564,10 @@ def main(argv=None):
                      next_steps=["deliver publish_v2.py (gate script) "
                                  "and re-run"])
         return 1
+    run_state.record_stage("gate", "complete" if gate_ok else "failed", inputs={"date": date}, metrics={"passed": len(review.get("passed", [])), "failed": review.get("failed", []), "unresolved": review.get("unresolved", [])})
     print_gate_result(review)
     if not gate_ok:
+        run_state.finish("partial", gate_passed=False)
         print("[daily] STOPPED at the gate — NOT published, NOT synced.")
         print_report(date, paste_found=paste_found,
                      paste_count=paste_count, stats=stats,
@@ -525,6 +584,7 @@ def main(argv=None):
 
     # Gate passed. Default (and --dry-run): STOP at the human gate.
     if not args.publish:
+        run_state.finish("completed", gate_passed=True, publication_status="awaiting_human_approval")
         print("[daily] Gate 15/15 — READY FOR REVIEW. Stopping at the "
               "human gate: NOT published, NOT synced.")
         print_report(date, paste_found=paste_found,
@@ -553,6 +613,7 @@ def main(argv=None):
                                  "approved: true (reviewer + notes), then "
                                  "re-run with --publish"])
         return 1
+    run_state.finish("completed", gate_passed=True, publication_status="published_after_approval")
     print(f"[daily] PUBLISHED ({why}).")
     print_report(date, paste_found=paste_found,
                  paste_count=paste_count, stats=stats,
@@ -565,6 +626,30 @@ def main(argv=None):
                              "the live index; record the tracker.db row "
                              "by hand until db.py gains a v2 path"])
     return 0
+
+
+def main(argv=None):
+    """Serialize all writes to a daily run directory."""
+    import sys as _sys
+    actual = list(_sys.argv[1:] if argv is None else argv)
+    if "--help" in actual or "-h" in actual:
+        return _main_unlocked(actual)
+    probe = argparse.ArgumentParser(add_help=False)
+    probe.add_argument("--date", default=None)
+    probe.add_argument("--reuse-run", default=None)
+    probe.add_argument("--run-dir", default=None)
+    known, _unknown = probe.parse_known_args(actual)
+    date = known.reuse_run or known.date or today_dhaka()
+    if not DATE_RE.match(date):
+        return _main_unlocked(actual)
+    run_dir = (Path(known.run_dir) if known.run_dir and known.reuse_run
+               else RUNS_DIR / date)
+    try:
+        with exclusive_run_lock(run_dir / ".run.lock"):
+            return _main_unlocked(actual)
+    except RuntimeError as exc:
+        print(f"[daily] {exc}")
+        return 2
 
 
 if __name__ == "__main__":

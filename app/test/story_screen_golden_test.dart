@@ -26,6 +26,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sarangsho_plus/data/loader.dart';
 import 'package:sarangsho_plus/models.dart';
@@ -35,6 +36,17 @@ import 'package:sarangsho_plus/widgets/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 late AppState sharedState;
+
+Future<void> _loadBundledFonts() async {
+  final hind = FontLoader('HindSiliguri')
+    ..addFont(rootBundle.load('assets/fonts/HindSiliguri-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/HindSiliguri-Bold.ttf'));
+  await hind.load();
+  final noto = FontLoader('NotoSerifBengali')
+    ..addFont(rootBundle.load('assets/fonts/NotoSerifBengali-Bold.ttf'));
+  await noto.load();
+}
+
 late List<Edition> bundledEditions;
 
 Future<void> _pump(WidgetTester tester, {int steps = 40}) async {
@@ -265,6 +277,7 @@ class _MockImageClient implements HttpClient {
 
 void main() {
   setUpAll(() async {
+    await _loadBundledFonts();
     SharedPreferences.setMockInitialValues({});
     sharedState = AppState();
     await sharedState.init();
@@ -405,7 +418,7 @@ void main() {
         edition,
         edition.stories.first,
       );
-    });
+    }, skip: !Directory('../renovated-editions').existsSync());
     testWidgets('no-module light small', (t) async {
       final edition =
           bundledEditions.firstWhere((e) => e.date == '2026-11-17');

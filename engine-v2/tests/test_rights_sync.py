@@ -35,6 +35,7 @@ def _make_database(path):
         "001_study_and_verification_layer.sql",
         "002_rights_translation_exam_assessment.sql",
         "003_operational_rights_registry_sync.sql",
+        "004_explicit_rights_operation_grants.sql",
     ):
         db.executescript(
             (ROOT / "database/migrations" / name).read_text(encoding="utf-8"))
@@ -51,13 +52,22 @@ def _make_database(path):
 
 def _insert_review(db, source_id, body="rss_headlines_only",
                    page="pending", processing="approved", metadata="approved"):
+    uses = []
+    if metadata == "approved" and processing == "approved":
+        uses.append("metadata_collection")
+    if page == "approved" and processing == "approved":
+        uses.append("page_metadata_extraction")
+    if body == "licensed" and processing == "approved":
+        uses.append("body_extraction")
     db.execute(
         "INSERT INTO source_rights_reviews "
         "(source_id, publisher_domain, rights_status, licence_scope, permission_evidence, "
         "metadata_status, metadata_scope, metadata_evidence, page_metadata_status, "
         "page_metadata_scope, page_metadata_evidence, automated_processing_status, "
-        "automated_processing_scope, automated_processing_evidence, review_due_at) "
-        "VALUES (?, 'example.com', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now', '+30 days'))",
+        "automated_processing_scope, automated_processing_evidence, review_due_at, "
+        "metadata_fields_json, page_metadata_fields_json, automated_processing_uses_json) "
+        "VALUES (?, 'example.com', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+        "date('now', '+30 days'), ?, ?, ?)",
         (source_id, body,
          "article body licence" if body == "licensed" else "",
          "written body permission" if body == "licensed" else "",
@@ -65,10 +75,12 @@ def _insert_review(db, source_id, body="rss_headlines_only",
          page, "canonical page headline" if page == "approved" else "",
          "page extraction permission" if page == "approved" else "",
          processing, "automated classification and study summaries" if processing == "approved" else "",
-         "automated processing permission" if processing == "approved" else "")
+         "automated processing permission" if processing == "approved" else "",
+         json.dumps(["title", "published_at"]) if metadata == "approved" else "[]",
+         json.dumps(["title"]) if page == "approved" else "[]",
+         json.dumps(uses))
     )
     db.commit()
-
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:

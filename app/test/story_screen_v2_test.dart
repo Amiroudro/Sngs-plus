@@ -430,7 +430,7 @@ void main() {
         }
       }
       expect(stories, 225);
-    });
+    }, skip: !Directory('../renovated-editions').existsSync());
 
     test('converted v2 shape: sections are list-or-marker, never invented',
         () {
@@ -473,7 +473,7 @@ void main() {
       expect(emptyInstitutions, 60);
       expect(emptyExtra, 2);
       expect(markers, greaterThan(0));
-    });
+    }, skip: !Directory('../renovated-editions').existsSync());
   });
 
   group('story screen — v2 fixture', () {
@@ -591,7 +591,7 @@ void main() {
       expect(find.text('পরীক্ষার নোট'), findsNothing);
       await tester.scrollUntilVisible(find.text('গভীর প্রস্তুতি'), 800);
       expect(tester.takeException(), isNull);
-    });
+    }, skip: !Directory('../renovated-editions').existsSync());
 
     testWidgets('converted story with no institutions omits the section',
         (tester) async {
@@ -607,7 +607,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('আরও জানুন'), 800);
       expect(find.text('আরও জানুন'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    });
+    }, skip: !Directory('../renovated-editions').existsSync());
 
     testWidgets('Edition 11 story (no module) renders as before',
         (tester) async {

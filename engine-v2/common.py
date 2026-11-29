@@ -9,7 +9,11 @@ User-Agent: the SarangshoPlus UA is used for every fetch, so hosts
 see one consistent, identifiable crawler.
 """
 import html as _html
+import http.client
+import ipaddress
 import re
+import socket
+import threading
 import ssl
 import unicodedata
 import urllib.parse
@@ -40,29 +44,176 @@ _TRACKING_PARAMS = {
 }
 
 # robots.txt cache: host -> list of (allowed: bool, pattern: str) rules
-# for the applicable user-agent group, or None if the fetch failed
-# (fail-open: a failed robots fetch must not block a source).
+# for the applicable user-agent group, or None if the fetch failed.
+# Unknown robots policy is fail-closed in production.
 _ROBOTS_CACHE = {}
 # hosts whose robots.txt fetch failed, with the error, so a run can
-# report that the allow decision was fail-open rather than verified.
+# report why collection was blocked.
 ROBOTS_FETCH_FAILURES = {}
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+
+
+_PINNED_DNS = threading.local()
+
+
+def _normalised_host(host):
+    host = (host or "").lower().rstrip(".")
+    return host[4:] if host.startswith("www.") else host
+
+
+def _validated_target(url, resolver=None):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise ValueError("only HTTP(S) URLs are permitted")
+    if not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("URL host is missing or credentials are embedded")
+    port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+    if port not in (80, 443):
+        raise ValueError("non-standard destination port is blocked")
+    host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+    try:
+        literal = ipaddress.ip_address(host)
+        addresses = [literal]
+    except ValueError:
+        lookup = resolver or socket.getaddrinfo
+        records = lookup(host, port, type=socket.SOCK_STREAM)
+        addresses = [ipaddress.ip_address(item[4][0].split("%", 1)[0])
+                     for item in records]
+    if not addresses:
+        raise ValueError("destination has no resolved addresses")
+    for address in addresses:
+        if (not address.is_global or address.is_private or address.is_loopback
+                or address.is_link_local or address.is_multicast
+                or address.is_reserved or address.is_unspecified):
+            raise ValueError("destination resolves to a non-public IP address")
+    safe_url = urllib.parse.urlunsplit((parsed.scheme.lower(), parsed.netloc,
+                                        parsed.path or "/", parsed.query, ""))
+    return safe_url, host, port, [str(address) for address in addresses]
+
+
+def validate_public_http_url(url, resolver=None):
+    """Reject unsafe URL forms and non-public destinations."""
+    try:
+        return _validated_target(url, resolver=resolver)[0]
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("destination validation failed: " + str(exc)) from exc
+
+
+def _pin_url(url):
+    """Resolve, validate and pin the exact public IPs used by the socket."""
+    safe_url, host, port, addresses = _validated_target(url)
+    destinations = getattr(_PINNED_DNS, "destinations", None)
+    if destinations is None:
+        destinations = {}
+        _PINNED_DNS.destinations = destinations
+    destinations[(host, port)] = addresses
+    return safe_url
+
+
+class _PinnedConnectionMixin:
+    def _connect_to_pinned_ip(self):
+        host = self.host.encode("idna").decode("ascii").lower().rstrip(".")
+        key = (host, self.port)
+        addresses = getattr(_PINNED_DNS, "destinations", {}).get(key)
+        if not addresses:
+            raise OSError("no validated pinned DNS destination for request host")
+        last_error = None
+        for address in addresses:
+            try:
+                return socket.create_connection(
+                    (address, self.port), self.timeout, self.source_address)
+            except OSError as exc:
+                last_error = exc
+        raise OSError("all validated destination IPs failed") from last_error
+
+
+class _PinnedHTTPConnection(_PinnedConnectionMixin, http.client.HTTPConnection):
+    def connect(self):
+        if self._tunnel_host:
+            raise OSError("HTTP tunnelling is disabled")
+        self.sock = self._connect_to_pinned_ip()
+
+
+class _PinnedHTTPSConnection(_PinnedConnectionMixin, http.client.HTTPSConnection):
+    def connect(self):
+        if self._tunnel_host:
+            raise OSError("HTTPS tunnelling is disabled")
+        sock = self._connect_to_pinned_ip()
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context,
+                            check_hostname=self._check_hostname)
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Permit only same-host redirects; pin each hop and block access walls."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        source_parts = urllib.parse.urlsplit(req.full_url)
+        target_parts = urllib.parse.urlsplit(target)
+        source_host = _normalised_host(source_parts.hostname)
+        target_host = _normalised_host(target_parts.hostname)
+        if not source_host or source_host != target_host:
+            raise urllib.error.HTTPError(
+                req.full_url, code, "cross-host redirect blocked", headers, fp)
+        if source_parts.scheme.lower() == "https" and target_parts.scheme.lower() != "https":
+            raise urllib.error.HTTPError(
+                req.full_url, code, "HTTPS downgrade redirect blocked", headers, fp)
+        blocked_path = re.search(
+            r"(?:^|/)(?:login|signin|sign-in|subscribe|subscription|paywall|"
+            r"captcha|challenge|verify|access-denied)(?:[-_/]|$)",
+            target_parts.path or "/", re.I)
+        if blocked_path:
+            raise urllib.error.HTTPError(
+                req.full_url, code, "login, paywall or challenge redirect blocked", headers, fp)
+        _pin_url(target)
+        return super().redirect_request(req, fp, code, msg, headers, target)
 
 
 def fetch(url, timeout=25):
-    """Fetch a URL as bytes with the SarangshoPlus UA. Raises on error.
+    """Fetch through a pinned-IP, SSRF-aware and redirect-restricted transport.
 
-    Some servers (Daily Star) close the connection mid-read; the
-    partial bytes are usually most of the page, so return those
-    instead of failing outright.
+    DNS is resolved and validated once per hop, then the socket connects to
+    that exact validated IP while TLS still verifies the original hostname.
+    Proxies are disabled. Cross-host and HTTPS-downgrade redirects are denied.
     """
-    import http.client
-    req = urllib.request.Request(url, headers=UA)
+    safe_url = _pin_url(url)
+    req = urllib.request.Request(safe_url, headers=UA)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _PinnedHTTPHandler(),
+        _PinnedHTTPSHandler(context=ssl.create_default_context()),
+        _SafeRedirectHandler(),
+    )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read()
-    except http.client.IncompleteRead as e:
-        if e.partial:
-            return e.partial
+        with opener.open(req, timeout=timeout) as response:
+            final_url = response.geturl()
+            source = urllib.parse.urlsplit(safe_url)
+            final = urllib.parse.urlsplit(final_url)
+            if _normalised_host(source.hostname) != _normalised_host(final.hostname):
+                raise ValueError("cross-host final response blocked")
+            _pin_url(final_url)
+            payload = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(payload) > MAX_RESPONSE_BYTES:
+                raise ValueError(
+                    f"response exceeds {MAX_RESPONSE_BYTES} byte safety limit")
+            return payload
+    except http.client.IncompleteRead as exc:
+        if exc.partial:
+            if len(exc.partial) > MAX_RESPONSE_BYTES:
+                raise ValueError(
+                    f"partial response exceeds {MAX_RESPONSE_BYTES} byte safety limit")
+            return exc.partial
         raise
 
 
@@ -288,7 +439,7 @@ def _pattern_to_regex(pattern):
 def _robots_rules_for_host(host):
     """Fetch + parse host's robots.txt; return the rule list for the
     most specific applicable user-agent group, or None on fetch
-    failure (fail-open, recorded in ROBOTS_FETCH_FAILURES). Cached
+    failure (fail-closed, recorded in ROBOTS_FETCH_FAILURES). Cached
     per host for the life of the process (one run)."""
     if host in _ROBOTS_CACHE:
         return _ROBOTS_CACHE[host]
@@ -337,21 +488,20 @@ def _robots_rules_for_host(host):
 
 
 def robots_allowed(url):
-    """True if the host's robots.txt allows fetching this URL for our
-    crawler. Longest matching rule wins; on a tie Allow wins; no
-    matching rule means allowed. On robots.txt fetch failure, allow
-    (fail-open) and record the failure in ROBOTS_FETCH_FAILURES.
-    Always returns a bool."""
+    """True only when robots policy is retrieved and allows this URL.
+    Unknown, invalid-host or failed policy is denied. Longest matching
+    rule wins; on a tie Allow wins."""
     try:
-        host = urllib.parse.urlparse(url).netloc.lower()
+        parsed = urllib.parse.urlparse(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme.lower() not in ("http", "https") or not host:
+            return False
     except Exception:
-        return True
-    if not host:
-        return True
+        return False
     host = host[4:] if host.startswith("www.") else host
     rules = _robots_rules_for_host(host)
     if rules is None:
-        return True  # fail-open, failure recorded
+        return False  # fail-closed; failure recorded
     path = urllib.parse.urlparse(url).path or "/"
     best_len, best_allow = -1, True
     for allowed, pattern in rules:
@@ -364,8 +514,20 @@ def robots_allowed(url):
 
 def robots_fetch_failures():
     """Copy of {host: error} for robots.txt fetches that failed
-    (those hosts were treated as allowed, fail-open)."""
+    (those hosts were denied, fail-closed)."""
     return dict(ROBOTS_FETCH_FAILURES)
+
+def robots_block_status(url):
+    """Return a machine-readable reason after robots_allowed() denied a URL."""
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+        host = host[4:] if host.startswith("www.") else host
+    except Exception:
+        return "robots_unknown", "invalid URL while evaluating robots policy"
+    failure = ROBOTS_FETCH_FAILURES.get(host)
+    if failure is not None:
+        return "robots_unknown", f"robots.txt retrieval failed: {failure}"
+    return "robots_denied", "robots.txt disallows this path or no verified policy is available"
 
 
 def today_dhaka():

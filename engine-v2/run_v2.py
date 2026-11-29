@@ -23,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+from run_state import RunState, artifact_manifest, atomic_write_json, sha256_file
 from step2_prefilter import prefilter_batch, write_log
 from step3_decide import decide_batch, score_editorial
 from step1_collect import fetch_bodies_for_kept, pick_main, resolve_slug_titles
@@ -49,9 +50,28 @@ def _load_json(path):
 def _save_json(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False),
-                    encoding="utf-8")
+    atomic_write_json(path, data)
     return path
+
+
+def _metadata_only_record(decision, article):
+    """Keep permitted bibliographic metadata when body processing is unavailable."""
+    error = str(article.get("body_error") or "").lower()
+    if "robots" in error:
+        status = "body_blocked_by_robots"
+    elif "rights" in error or "licence" in error or "license" in error:
+        status = "metadata_only_body_not_licensed"
+    else:
+        status = "body_fetch_failed"
+    return {
+        "id": decision.get("id") or article.get("id", ""),
+        "headline": article.get("title", ""),
+        "source": article.get("source", ""),
+        "url": article.get("url", ""),
+        "published": article.get("published", ""),
+        "archive_status": status,
+        "study_note_status": "not_generated",
+    }
 
 
 def _item_status(facts):
@@ -115,25 +135,63 @@ def datetime_max():
     return datetime.max.replace(tzinfo=timezone.utc)
 
 
-def run(date, fresh=False):
+def run(date, fresh=False, resume=False):
     outdir = HERE / "runs" / date
     outdir.mkdir(parents=True, exist_ok=True)
+    run_state = RunState(outdir)
     stats = {}
 
     # ---- Step 1 ------------------------------------------------------
     articles_path = outdir / f"articles-{date}.json"
     fresh_clusters = None
-    if fresh or not articles_path.exists():
+    clusters_artifact = outdir / f"clusters-{date}.json"
+    sources_artifact = outdir / f"sources-{date}.json"
+    rights_ledger = HERE / "state" / "source_rights.json"
+    collect_inputs = {
+        "date": date,
+        "collector_sha256": sha256_file(HERE / "step1_collect.py"),
+        "rights_policy_sha256": sha256_file(HERE / "rights_registry.py"),
+        "rights_ledger_sha256": sha256_file(rights_ledger) if rights_ledger.is_file() else "missing",
+        "source_state_sha256": sha256_file(HERE / "state" / "sources.json")
+            if (HERE / "state" / "sources.json").is_file() else "missing",
+        "source_inventory_sha256": sha256_file(HERE / "SOURCES.md")
+            if (HERE / "SOURCES.md").is_file() else "missing",
+        "common_transport_sha256": sha256_file(HERE / "common.py"),
+    }
+    can_resume_collection = (
+        resume and run_state.reusable("collect", collect_inputs)
+        and articles_path.is_file() and clusters_artifact.is_file()
+        and sources_artifact.is_file()
+    )
+    if can_resume_collection:
+        fresh_clusters = _load_json(clusters_artifact).get("clusters", [])
+        print("[run] step1 resumed from verified checkpoint; rights ledger and collector fingerprints match")
+    elif fresh or resume or not articles_path.exists():
         from step1_collect import collect as step1_collect
-        kept, report, fresh_clusters, meta = step1_collect(date, bodies=False)
-        _save_json(articles_path, {"date": date, "collected": len(kept),
-                                   "articles": kept})
-        _save_json(outdir / f"clusters-{date}.json",
-                   {"date": date, "clusters": fresh_clusters})
-        _save_json(outdir / f"sources-{date}.json",
-                   {"date": date, "sources": report})
-        print(f"[run] step1 fresh collect: {len(kept)} articles")
+        run_state.record_stage("collect", "running", inputs=collect_inputs)
+        try:
+            kept, report, fresh_clusters, meta = step1_collect(date, bodies=False)
+            _save_json(articles_path, {"date": date, "collected": len(kept), "articles": kept})
+            _save_json(clusters_artifact, {"date": date, "clusters": fresh_clusters})
+            _save_json(sources_artifact, {"date": date, "sources": report})
+            run_state.record_stage("collect", "complete", inputs=collect_inputs,
+                                   outputs=[articles_path, clusters_artifact, sources_artifact],
+                                   metrics={"articles": len(kept), "routes": len(report)})
+            print(f"[run] step1 fresh collect: {len(kept)} articles")
+        except Exception as exc:
+            run_state.record_stage("collect", "failed", inputs=collect_inputs, error=exc)
+            raise
     data = _load_json(articles_path)
+    if sources_artifact.is_file():
+        source_data = _load_json(sources_artifact)
+        for source_id, source_info in (source_data.get("sources") or {}).items():
+            if not isinstance(source_info, dict):
+                continue
+            run_state.update_source_health(
+                source_id, status=source_info.get("status", "unknown"),
+                items=source_info.get("items", 0), method=source_info.get("method", ""),
+                last_success=source_info.get("last_success"),
+                latest_item=source_info.get("latest_item"))
     articles = data["articles"]
     stats["collected"] = len(articles)
 
@@ -189,19 +247,60 @@ def run(date, fresh=False):
           f"{len(editorial_articles)} editorial articles set aside")
 
     # ---- Step 2 ------------------------------------------------------
-    prefiltered, log = prefilter_batch(articles)
-    _save_json(outdir / f"prefiltered-{date}.json",
-               {"date": date, "articles": prefiltered,
-                "deprioritised": len(log)})
-    write_log(log, date, outdir)
-    stats["deprioritised"] = len(log)
-    print(f"[run] step2: {len(log)} deprioritised (logged, none deleted)")
+    prefilter_inputs = {
+        "date": date,
+        "articles_sha256": sha256_file(articles_path),
+        "pipeline_code_sha256": sha256_file(__file__),
+        "prefilter_code_sha256": sha256_file(HERE / "step2_prefilter.py"),
+        "rules_sha256": sha256_file(HERE / "rules" / "RULES.md"),
+    }
+    prefiltered_path = outdir / f"prefiltered-{date}.json"
+    prefilter_log_path = outdir / f"prefilter-log-{date}.md"
+    if resume and run_state.reusable("step2_prefilter", prefilter_inputs):
+        prefilter_doc = _load_json(prefiltered_path)
+        prefiltered = prefilter_doc.get("articles", [])
+        deprioritised = prefilter_doc.get("deprioritised", 0)
+        log = []
+        run_state.event("stage_reused", stage="step2_prefilter",
+                        output=prefiltered_path.name)
+    else:
+        run_state.record_stage("step2_prefilter", "running", inputs=prefilter_inputs)
+        prefiltered, log = prefilter_batch(articles)
+        _save_json(prefiltered_path, {"date": date, "articles": prefiltered,
+                                      "deprioritised": len(log)})
+        prefilter_log_path = write_log(log, date, outdir)
+        deprioritised = len(log)
+        run_state.record_stage(
+            "step2_prefilter", "complete", inputs=prefilter_inputs,
+            outputs=[prefiltered_path, prefilter_log_path],
+            metrics={"deprioritised": deprioritised,
+                     "retained": len(prefiltered)})
+    stats["deprioritised"] = deprioritised
+    print(f"[run] step2: {deprioritised} deprioritised (logged, none deleted)")
 
     # ---- Step 3 (cluster mains only) ---------------------------------
-    decisions = decide_batch(main_articles)
-    _save_json(outdir / f"decisions-{date}.json",
-               {"date": date, "decided": len(decisions),
-                "decisions": decisions})
+    decisions_path = outdir / f"decisions-{date}.json"
+    decision_inputs = {
+        "date": date,
+        "articles_sha256": sha256_file(articles_path),
+        "pipeline_code_sha256": sha256_file(__file__),
+        "clusters_sha256": sha256_file(clusters_path) if clusters_path.is_file() else "missing",
+        "decision_code_sha256": sha256_file(HERE / "step3_decide.py"),
+        "rules_sha256": sha256_file(HERE / "rules" / "RULES.md"),
+    }
+    if resume and run_state.reusable("step3_decisions", decision_inputs):
+        decisions = _load_json(decisions_path).get("decisions", [])
+        run_state.event("stage_reused", stage="step3_decisions",
+                        output=decisions_path.name)
+    else:
+        run_state.record_stage("step3_decisions", "running", inputs=decision_inputs)
+        decisions = decide_batch(main_articles)
+        _save_json(decisions_path, {"date": date, "decided": len(decisions),
+                                    "decisions": decisions})
+        dist = Counter(d["decision"] for d in decisions)
+        run_state.record_stage("step3_decisions", "complete",
+                               inputs=decision_inputs, outputs=[decisions_path],
+                               metrics=dict(dist))
     dist = Counter(d["decision"] for d in decisions)
     stats["decisions"] = dict(dist)
     print(f"[run] step3: decided {len(decisions)} mains -> {dict(dist)}")
@@ -211,15 +310,24 @@ def run(date, fresh=False):
           f"reject={dist.get('reject', 0)}")
 
     # ---- Step 4 (bodies for kept only, then facts) -------------------
+    body_stage_inputs = {
+        "date": date,
+        "decisions_sha256": sha256_file(outdir / f"decisions-{date}.json"),
+        "rights_ledger_sha256": sha256_file(rights_ledger) if rights_ledger.is_file() else "missing",
+    }
+    run_state.record_stage("step4_body_fetch_and_facts", "running",
+                           inputs=body_stage_inputs)
     kept_articles = [dict(by_id[d["id"]]) for d in kept]
     ok, tried = fetch_bodies_for_kept(kept_articles)
     stats["bodies"] = {"ok": ok, "tried": tried}
     print(f"[run] step4: bodies fetched {ok}/{tried} kept articles")
     items = []
+    metadata_only_records = []
     no_body = 0
     for dec, art in zip(kept, kept_articles):
         if not art.get("body_text"):
             no_body += 1
+            metadata_only_records.append(_metadata_only_record(dec, art))
             continue
         art = dict(art)
         art["topic_primary"] = dec["topic_primary"]
@@ -231,11 +339,24 @@ def run(date, fresh=False):
                       "decision": dec, "article": art,
                       "facts_raw": extracted["facts"],
                       "why_important": extracted["why_important"]})
-    stats["no_body_dropped"] = no_body
+    stats["no_body_dropped"] = 0
+    stats["no_body_metadata_only"] = no_body
+    metadata_archive_path = _save_json(
+        outdir / f"metadata-only-{date}.json",
+        {"date": date, "record_type": "metadata_only",
+         "study_notes_available": False, "items": metadata_only_records})
+    stats["metadata_only_records"] = len(metadata_only_records)
+    run_state.record_stage(
+        "step4_body_fetch_and_facts", "complete", inputs=body_stage_inputs,
+        outputs=[metadata_archive_path],
+        metrics={"bodies_ok": ok, "bodies_tried": tried,
+                 "items_with_facts": len(items), "metadata_only": no_body})
     print(f"[run] step4: {len(items)} items with facts "
           f"({no_body} kept items dropped: no body text)")
 
     # ---- Step 5 (check) + Step 6 (Bangla) ----------------------------
+    step5_inputs = {"date": date, "decisions_sha256": sha256_file(outdir / f"decisions-{date}.json")}
+    run_state.record_stage("step5_check_and_render", "running", inputs=step5_inputs)
     final_items = []
     step5_records = []
     dropped_few_facts = 0
@@ -302,8 +423,9 @@ def run(date, fresh=False):
     # file; a missing file is a FAIL). Re-running Step 5 from
     # re-fetched bodies is not a substitute — it would check
     # different text than the edition was built from.
-    _save_json(outdir / f"step5-{date}.json",
+    step5_path = _save_json(outdir / f"step5-{date}.json",
                {"date": date, "items": step5_records})
+    run_state.record_stage("step5_check_and_render", "complete", inputs=step5_inputs, outputs=[step5_path], metrics={"final_items": len(final_items), "dropped": dropped_few_facts, "verify": marked_verify})
     stats["step5_dropped"] = dropped_few_facts
     stats["step5_verify"] = marked_verify
     stats["final_items"] = len(final_items)
@@ -322,18 +444,21 @@ def run(date, fresh=False):
           f"{'filled: ' + stats['editorial']['headline'] if stats['editorial']['filled'] else 'empty (' + stats['editorial']['reason'] + ')'}")
 
     # ---- Step 7 (daily page, max 15) ---------------------------------
+    run_state.record_stage("step7_page", "running", inputs={"date": date, "final_items": len(final_items)})
     maybe_items = [{"title": by_id[d["id"]]["title"],
                     "url": by_id[d["id"]]["url"],
                     "source": by_id[d["id"]]["source"]} for d in maybe]
     page = build_page(date, final_items, maybe_items, gk_fact=GK_FACT,
                       editorial=editorial_slot)
-    _save_json(outdir / f"page-{date}.json", page)
+    page_path = _save_json(outdir / f"page-{date}.json", page)
+    run_state.record_stage("step7_page", "complete", inputs={"date": date, "final_items": len(final_items)}, outputs=[page_path], metrics={"items": sum(len(v) for v in page["sections"].values())})
     stats["page_items"] = sum(len(v) for v in page["sections"].values())
     stats["page_maybe"] = len(page.get("maybe_items", []))
     print(f"[run] step7: page has {stats['page_items']} full items, "
           f"{stats['page_maybe']} maybe items")
 
     # ---- Step 8 (questions) ------------------------------------------
+    run_state.record_stage("step8_questions", "running", inputs={"date": date, "final_items": len(final_items)})
     all_qa, all_mcq = [], []
     for it in final_items:
         q = questions_for_item({**it, "checked": True,
@@ -348,9 +473,10 @@ def run(date, fresh=False):
                           reverse=True)
     ranked_items = sorted(ranked_items, key=lambda it: -it["score"])
     all_analytical = analytical_for_items(ranked_items)
-    _save_json(outdir / f"questions-{date}.json",
+    questions_path = _save_json(outdir / f"questions-{date}.json",
                {"date": date, "qa": all_qa, "mcq": all_mcq,
                 "analytical": all_analytical})
+    run_state.record_stage("step8_questions", "complete", inputs={"date": date, "final_items": len(final_items)}, outputs=[questions_path], metrics={"qa": len(all_qa), "mcq": len(all_mcq), "analytical": len(all_analytical)})
     stats["qa"] = len(all_qa)
     stats["mcq"] = len(all_mcq)
     stats["analytical"] = len(all_analytical)
@@ -363,20 +489,24 @@ def run(date, fresh=False):
           f"page items")
 
     # ---- Step 9 (SRS cards) ------------------------------------------
+    run_state.record_stage("step9_srs", "running", inputs={"date": date, "questions_sha256": sha256_file(questions_path)})
     # The returned QA/MCQ dicts already carry "checked": true (Step 8
     # sets it only when the source quote is verified verbatim).
     cards = build_cards(all_qa + all_mcq, date)
-    _save_json(outdir / f"srs-{date}.json", cards)
+    srs_path = _save_json(outdir / f"srs-{date}.json", cards)
+    run_state.record_stage("step9_srs", "complete", inputs={"date": date, "questions_sha256": sha256_file(questions_path)}, outputs=[srs_path], metrics={"cards": len(cards.get("cards", []))})
     stats["srs_cards"] = len(cards.get("cards", []))
     print(f"[run] step9: {stats['srs_cards']} SRS cards")
 
     # ---- Step 10 (vocabulary) ----------------------------------------
+    run_state.record_stage("step10_vocab", "running", inputs={"date": date, "final_items": len(final_items)})
     # Deterministic extraction from the kept articles' fact lists;
     # revision words come from the previous editions' word lists
     # (last v2 dry-run vocab, else the v1 editions dir).
     vocab = build_vocab(final_items, date, runs_dir=HERE / "runs",
                         editions_dir=HERE.parent / "editions")
-    _save_json(outdir / f"vocab-{date}.json", vocab)
+    vocab_path = _save_json(outdir / f"vocab-{date}.json", vocab)
+    run_state.record_stage("step10_vocab", "complete", inputs={"date": date, "final_items": len(final_items)}, outputs=[vocab_path], metrics=vocab.get("stats", {}))
     stats["vocab"] = vocab["stats"]
     print(f"[run] step10: {len(vocab['words'])} words, "
           f"{len(vocab['phrases'])} phrases, "
@@ -397,11 +527,33 @@ def run(date, fresh=False):
 
     # ---- Edition file --------------------------------------------------
     edition = {"date": date, "engine": "v2", "stats": stats,
+               "metadata_only_archive": metadata_archive_path.name,
                "page": page, "qa": all_qa, "mcq": all_mcq,
                "analytical": all_analytical,
                "srs_cards": stats["srs_cards"], "vocab": vocab}
     _save_json(outdir / f"edition-{date}.json", edition)
-    print(f"[run] edition written: {outdir}/edition-{date}.json")
+    edition_path = outdir / f"edition-{date}.json"
+    print(f"[run] edition written: {edition_path}")
+    manifest_paths = sorted(
+        p for p in outdir.iterdir()
+        if p.is_file() and p.name not in ("run-state.json", "run-events.jsonl", ".run.lock", f"artifact-manifest-{date}.json")
+        and not p.name.endswith(".tmp")
+    )
+    manifest = artifact_manifest(manifest_paths, base_dir=outdir)
+    manifest_path = outdir / f"artifact-manifest-{date}.json"
+    _save_json(manifest_path, manifest)
+    run_state.record_stage(
+        "edition_build", "complete",
+        inputs={"date": date, "edition_sha256": sha256_file(edition_path)},
+        outputs=[edition_path, outdir / f"items-{date}.json",
+                 outdir / f"page-{date}.json", outdir / f"questions-{date}.json",
+                 outdir / f"srs-{date}.json", outdir / f"vocab-{date}.json"],
+        metrics={"artifacts": len(manifest_paths),
+                 "manifest_fingerprint": manifest["manifest_fingerprint"]})
+    run_state.finish("completed", edition=edition_path.name,
+                     artifact_manifest=manifest_path.name,
+                     collected=stats.get("collected", 0))
+    print(f"[run] artifact manifest: {manifest_path} ({manifest['manifest_fingerprint']})")
     return stats
 
 
@@ -410,8 +562,10 @@ def main():
     ap.add_argument("--date", required=True, help="edition date YYYY-MM-DD")
     ap.add_argument("--fresh", action="store_true",
                     help="re-collect Step 1 instead of reusing the batch")
+    ap.add_argument("--resume", action="store_true",
+                    help="resume Step 1 only from a verified rights-fingerprinted checkpoint")
     args = ap.parse_args()
-    stats = run(args.date, fresh=args.fresh)
+    stats = run(args.date, fresh=args.fresh, resume=args.resume)
     print(json.dumps(stats, indent=2, ensure_ascii=False))
     return 0
 

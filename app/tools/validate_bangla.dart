@@ -277,7 +277,8 @@ List<_ScannedValue> _scanBnJson(File file, String relPath) {
   _walkJson(decoded, '', (path, value) {
     // Metadata, never displayed as Bengali text: the ISO edition date,
     // the language tag, and the provenance note.
-    if (path == 'note' || path == 'edition_date' || path == 'language') {
+    if (path == 'note' || path == 'edition_date' || path == 'language' ||
+        path.startsWith('renovation_notes')) {
       return;
     }
     out.add(_ScannedValue(

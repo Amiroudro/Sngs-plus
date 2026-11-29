@@ -16,14 +16,22 @@ _DEFAULT_REGISTRY = None
 
 
 def load_registry(path=None):
-    """Load the registry. Invalid or missing policy raises; callers must stop."""
+    """Load and structurally validate policy. Invalid policy stops collection."""
     global _DEFAULT_REGISTRY
     if path is None and _DEFAULT_REGISTRY is not None:
         return _DEFAULT_REGISTRY
     p = Path(path) if path else REGISTRY_PATH
     data = json.loads(p.read_text(encoding="utf-8"))
-    if data.get("version") != 1 or not isinstance(data.get("publishers"), dict):
+    if not isinstance(data, dict) or data.get("version") != 1:
         raise ValueError("unsupported or malformed source rights registry")
+    if not isinstance(data.get("publishers"), dict):
+        raise ValueError("rights registry publishers must be an object")
+    policy = data.get("policy", {})
+    if not isinstance(policy, dict) or not isinstance(policy.get("discovery_hosts", []), list):
+        raise ValueError("rights registry discovery_hosts must be a list")
+    for domain, record in data["publishers"].items():
+        if not isinstance(domain, str) or not domain.strip() or not isinstance(record, dict):
+            raise ValueError("rights registry publisher entries must be domain/object pairs")
     if path is None:
         _DEFAULT_REGISTRY = data
     return data
@@ -85,6 +93,17 @@ def _has_evidence(record, scope_key, evidence_key):
                 and _review_current(record))
 
 
+def _has_fields(record, key, required):
+    values = record.get(key, [])
+    return isinstance(values, list) and set(required).issubset(
+        {str(value).strip() for value in values})
+
+
+def _has_use(record, use):
+    values = record.get("automated_processing_uses", [])
+    return isinstance(values, list) and use in values
+
+
 def discovery_host_allowed(url, registry=None):
     data = registry if registry is not None else load_registry()
     host = _host(url)
@@ -113,9 +132,12 @@ def metadata_decision(url, registry=None):
         return False, "publisher metadata permission is not approved"
     if not _has_evidence(record, "metadata_scope", "metadata_evidence"):
         return False, "metadata permission lacks scope, evidence or is expired"
+    if not _has_fields(record, "metadata_fields", {"title", "published_at"}):
+        return False, "metadata permission does not explicitly include title and publication date fields"
     if record.get("automated_processing_status") != "approved" or not _has_evidence(
-            record, "automated_processing_scope", "automated_processing_evidence"):
-        return False, "automated processing permission is not approved with current scope/evidence"
+            record, "automated_processing_scope", "automated_processing_evidence") or not _has_use(
+            record, "metadata_collection"):
+        return False, "automated processing permission does not explicitly authorise metadata collection"
     return True, "metadata and automated processing permissions approved"
 
 
@@ -127,11 +149,12 @@ def page_metadata_decision(url, registry=None):
         return False, "publisher domain is not mapped in rights registry"
     if record.get("source_enabled") is not True:
         return False, "publisher source is not enabled in the application rights ledger"
-    if record.get("page_metadata_status") == "approved" and (
-            record.get("page_metadata_scope") or "").strip() and (
-            record.get("page_metadata_evidence") or "").strip() and _review_current(record) and (
+    if record.get("page_metadata_status") == "approved" and _has_evidence(
+            record, "page_metadata_scope", "page_metadata_evidence") and _has_fields(
+            record, "page_metadata_fields", {"title"}) and (
             record.get("automated_processing_status") == "approved") and _has_evidence(
-            record, "automated_processing_scope", "automated_processing_evidence"):
+            record, "automated_processing_scope", "automated_processing_evidence") and _has_use(
+            record, "page_metadata_extraction"):
         return True, "page metadata and automated processing permissions approved"
     if body_decision(url, registry)[0]:
         return True, "licensed article-page processing"
@@ -151,9 +174,29 @@ def body_decision(url, registry=None):
     if not _has_evidence(record, "body_scope", "body_evidence"):
         return False, "article-body licence lacks scope, evidence or is expired"
     if record.get("automated_processing_status") != "approved" or not _has_evidence(
-            record, "automated_processing_scope", "automated_processing_evidence"):
-        return False, "automated processing permission is not approved with current scope/evidence"
+            record, "automated_processing_scope", "automated_processing_evidence") or not _has_use(
+            record, "body_extraction"):
+        return False, "automated processing permission does not explicitly authorise body extraction"
     return True, "article-body and automated processing permissions approved"
+
+
+def image_metadata_decision(url, registry=None):
+    record, host = _record(url, registry)
+    if not host:
+        return False, "invalid publisher URL"
+    if not record or record.get("source_enabled") is not True:
+        return False, "publisher is unknown or disabled"
+    if record.get("image_metadata_status") != "approved":
+        return False, "image metadata permission is not approved"
+    if not _has_evidence(record, "image_metadata_scope", "image_metadata_evidence"):
+        return False, "image metadata permission lacks current scope or evidence"
+    if not _has_fields(record, "image_metadata_fields", {"og:image"}):
+        return False, "image metadata permission does not explicitly include og:image"
+    if record.get("automated_processing_status") != "approved" or not _has_evidence(
+            record, "automated_processing_scope", "automated_processing_evidence") or not _has_use(
+            record, "image_metadata_extraction"):
+        return False, "automated processing permission does not explicitly authorise image metadata extraction"
+    return True, "image metadata and automated processing permissions approved"
 
 
 def filter_metadata_items(items, registry=None):

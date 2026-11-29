@@ -76,21 +76,18 @@ DESCRIPTIVE_DATES = {
     "36-hour review window",
     "Earlier feed entry",  # 7 Nov Revision records' Publication date
 }
-# Re-baselined 2026-11-17 with the learning-module renovation: the 2 Nov
-# edition gained two CORRECT "1 December" occurrences — the restored
-# exam_qa answer "1 December 2026." (CA04) and the learning-module
-# vocabulary example "will begin on 1 December." (CA04). Both state the
-# correct supplementary-exam date (never "2 December"); the gate still
-# fails if a "2 December" appears or a "1 December" goes missing.
+# The English source keeps the canonical "1 December" date. The Bengali
+# overlay renders the same date with Bangla digits and month name; these
+# occurrence counts protect the corrected HSC start date and exam window.
 HSC_BASELINE_EN = {"1 December": 8, "1-31 December": 1, "1 December 2026": 2}
-HSC_BASELINE_BN = {"1 December": 5, "1-31 December": 1, "1 December 2026": 1}
+HSC_BASELINE_BN = {"১ ডিসেম্বর": 5, "১-৩১ ডিসেম্বর": 1, "১ ডিসেম্বর ২০২৬": 1}
 HSC_MCQ16_EN = {
     "A": "1 November 2026", "B": "1 December 2026",
     "C": "31 December 2026", "D": "10 October 2026",
 }
 HSC_MCQ16_BN = {
     "A": "\u09e7 \u09a8\u09ad\u09c7\u09ae\u09cd\u09ac\u09b0 \u09e8\u09e6\u09e8\u09ec",
-    "B": "1 December 2026",
+    "B": "১ ডিসেম্বর ২০২৬",
     "C": "\u09e9\u09e7 \u09a1\u09bf\u09b8\u09c7\u09ae\u09cd\u09ac\u09b0 \u09e8\u09e6\u09e8\u09ec",
     "D": "\u09e7\u09e6 \u0985\u0995\u09cd\u099f\u09cb\u09ac\u09b0 \u09e8\u09e6\u09e8\u09ec",
 }
@@ -244,8 +241,8 @@ def main():
             # "1 December" is a substring of "31 December" (5x in EN, 1x in
             # BN), so a plain count inflates it; exclude the "31" prefix.
             def hsc_count(text, sub):
-                if sub.startswith("1 December"):
-                    return len(re.findall(r"(?<!3)" + re.escape(sub), text))
+                if sub.startswith("১ ডিসেম্বর"):
+                    return len(re.findall(r"(?<!৩)" + re.escape(sub), text))
                 return text.count(sub)
             en_text = (EDITIONS / f"data-{day}.json").read_text(
                 encoding="utf-8")

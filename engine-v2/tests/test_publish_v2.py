@@ -68,6 +68,11 @@ def scratch_run_dir(tmp):
     """Copy the live 15 Nov run dir (+ staging) to tmp; return its path."""
     dst = tmp / f"runs-{DATE}"
     shutil.copytree(LIVE_RUN, dst)
+    (dst / f"metadata-only-{DATE}.json").write_text(
+        json.dumps({"date": DATE, "record_type": "metadata_only",
+                    "study_notes_available": False, "items": []},
+                   ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8")
     return dst
 
 
@@ -129,7 +134,7 @@ def scratch_trees(tmp):
 def test_gate_reproduction():
     print("== 1. gate reproduction on a scratch copy of runs/2026-11-15 ==")
     live_review = LIVE_RUN / f"review-v2-{DATE}.json"
-    before = sha(live_review)
+    before = sha(live_review) if live_review.exists() else None
     with tempfile.TemporaryDirectory(prefix="v2-pub-test-") as tmp:
         tmp = Path(tmp)
         run_dir = scratch_run_dir(tmp)
@@ -182,8 +187,8 @@ def test_gate_reproduction():
               "all 15 checks pass")
         check("READY" in review["verdict"], "verdict is READY")
         check("15/15 pass" in proc.stdout, "--check prints the 15/15 tally")
-    after = sha(live_review)
-    check(before == after, "live runs/2026-11-15/review-v2 file untouched")
+    after = sha(live_review) if live_review.exists() else None
+    check(before == after, "live runs/2026-11-15/review-v2 file unchanged (including absent state)")
 
 
 def _publish_args(tmp, run_dir, ed, app_ed, tracker):
@@ -502,18 +507,22 @@ def test_image_url_gate():
 
 def main():
     global _LIVE_UNTOUCHED
+    if not LIVE_RUN.is_dir():
+        print(f"SKIP: historical publish fixture {LIVE_RUN} is not present in this checkout")
+        return 0
     _live_paths = [ROOT / "editions" / "index.json",
                    ROOT / "app" / "assets" / "editions" / "index.json",
                    ROOT / "engine" / "runs" / "tracker.md",
                    ENGINE_V2 / "runs" / "tracker.md",
                    LIVE_RUN / f"review-v2-{DATE}.json"]
-    _before = {str(p): sha(p) for p in _live_paths}
+    snapshot = lambda path: sha(path) if path.exists() else None
+    _before = {str(p): snapshot(p) for p in _live_paths}
     test_gate_reproduction()
     test_publish_refusals()
     test_publish_success_scratch()
     test_v2_run_counter()
     test_image_url_gate()
-    _after = {str(p): sha(p) for p in _live_paths}
+    _after = {str(p): snapshot(p) for p in _live_paths}
     _LIVE_UNTOUCHED = _before == _after
     # Live-untouched check runs here (not inside test 5): the flag is
     # only computed after the whole suite has run.
