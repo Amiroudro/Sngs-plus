@@ -122,5 +122,108 @@ class CollectorEnforcementTests(unittest.TestCase):
         self.assertFalse(common.robots_allowed("file:///etc/passwd"))
 
 
+
+class SafeTransportTests(unittest.TestCase):
+    @staticmethod
+    def public_resolver(host, port, type=None):
+        import socket
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+
+    @staticmethod
+    def private_resolver(host, port, type=None):
+        import socket
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+    def test_public_destination_passes_validation(self):
+        value = common.validate_public_http_url(
+            "https://publisher.example/news", resolver=self.public_resolver)
+        self.assertEqual(value, "https://publisher.example/news")
+
+    def test_private_ip_literal_is_rejected(self):
+        with self.assertRaises(ValueError):
+            common.validate_public_http_url("http://127.0.0.1/admin")
+
+    def test_private_dns_answer_is_rejected(self):
+        with self.assertRaises(ValueError):
+            common.validate_public_http_url(
+                "https://publisher.example/", resolver=self.private_resolver)
+
+    def test_mixed_public_and_private_dns_answers_are_rejected(self):
+        import socket
+        def mixed(host, port, type=None):
+            return [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", port)),
+            ]
+        with self.assertRaises(ValueError):
+            common.validate_public_http_url("https://publisher.example/", resolver=mixed)
+
+    def test_credentials_in_url_are_rejected(self):
+        with self.assertRaises(ValueError):
+            common.validate_public_http_url("https://user:pass@publisher.example/")
+
+    def test_non_http_scheme_is_rejected(self):
+        with self.assertRaises(ValueError):
+            common.validate_public_http_url("file:///etc/passwd")
+
+    def test_non_standard_port_is_rejected(self):
+        with self.assertRaises(ValueError):
+            common.validate_public_http_url(
+                "https://publisher.example:8443/", resolver=self.public_resolver)
+
+    def test_cross_host_redirect_is_blocked(self):
+        import urllib.error
+        import urllib.request
+        from unittest.mock import patch
+        request = urllib.request.Request("https://publisher.example/story")
+        with patch.object(common, "validate_public_http_url"):
+            with self.assertRaises(urllib.error.HTTPError):
+                common._SafeRedirectHandler().redirect_request(
+                    request, None, 302, "Found", {}, "https://attacker.example/")
+
+    def test_https_downgrade_redirect_is_blocked(self):
+        import urllib.error
+        import urllib.request
+        from unittest.mock import patch
+        request = urllib.request.Request("https://publisher.example/story")
+        with patch.object(common, "validate_public_http_url"):
+            with self.assertRaises(urllib.error.HTTPError):
+                common._SafeRedirectHandler().redirect_request(
+                    request, None, 302, "Found", {}, "http://publisher.example/story")
+
+    def test_same_host_redirect_is_revalidated(self):
+        import urllib.request
+        from unittest.mock import patch
+        request = urllib.request.Request("https://publisher.example/old")
+        with patch.object(common, "validate_public_http_url",
+                          side_effect=lambda url: url) as validate:
+            redirected = common._SafeRedirectHandler().redirect_request(
+                request, None, 302, "Found", {}, "/new")
+        self.assertEqual(redirected.full_url, "https://publisher.example/new")
+        validate.assert_called_once_with("https://publisher.example/new")
+
+    def test_fetch_rejects_private_target_before_open(self):
+        from unittest.mock import patch
+        with patch("urllib.request.build_opener") as build:
+            with self.assertRaises(ValueError):
+                common.fetch("http://127.0.0.1/secret")
+            build.assert_not_called()
+
+    def test_environment_proxies_are_disabled(self):
+        import urllib.request
+        from unittest.mock import patch
+        with patch.object(common, "validate_public_http_url",
+                          return_value="https://publisher.example/"):
+            with patch("urllib.request.build_opener") as build:
+                build.return_value.open.side_effect = OSError("test stop")
+                with self.assertRaises(OSError):
+                    common.fetch("https://publisher.example/")
+                handlers = build.call_args.args
+                proxy_handlers = [h for h in handlers
+                                  if isinstance(h, urllib.request.ProxyHandler)]
+                self.assertEqual(len(proxy_handlers), 1)
+                self.assertEqual(proxy_handlers[0].proxies, {})
+
+
 if __name__ == "__main__":
     unittest.main()
