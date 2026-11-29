@@ -71,7 +71,7 @@ def scratch_run_dir(tmp):
     (dst / f"metadata-only-{DATE}.json").write_text(
         json.dumps({"date": DATE, "record_type": "metadata_only",
                     "study_notes_available": False, "items": []},
-                   ensure_ascii=False, indent=2) + "\\n",
+                   ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8")
     return dst
 
