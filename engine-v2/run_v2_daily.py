@@ -49,9 +49,10 @@ URLs. v1 (engine/) is frozen and is never touched or imported.
 Usage:
   python3 run_v2_daily.py [--date YYYY-MM-DD] [--dry-run]
   python3 run_v2_daily.py [--date YYYY-MM-DD] --publish
+  python3 run_v2_daily.py --resume [--date YYYY-MM-DD]
   python3 run_v2_daily.py --reuse-run YYYY-MM-DD [--run-dir DIR]
                           [--dry-run | --publish]
---date defaults to today (Asia/Dhaka). --dry-run is the same as the
+--resume reuses only a verified Step 1 checkpoint whose collector, transport and rights-ledger fingerprints still match; later steps are rebuilt. --date defaults to today (Asia/Dhaka). --dry-run is the same as the
 default stop-at-gate behaviour, made explicit. --reuse-run skips
 steps 1-4 and gates an existing run dir (how a past dry run is
 exercised without a fresh ~6-minute fetch); --run-dir points it at
@@ -357,6 +358,8 @@ def _main_unlocked(argv=None):
                     "(stops at the human gate; never auto-publishes)")
     ap.add_argument("--date", default=None,
                     help="edition date YYYY-MM-DD (default: today Asia/Dhaka)")
+    ap.add_argument("--resume", action="store_true",
+                    help="resume collection from a verified checkpoint; rebuild later steps")
     ap.add_argument("--publish", action="store_true",
                     help="publish only with an approval file "
                          "(runs/<date>/approval-<date>.json, approved: true)")
@@ -378,6 +381,9 @@ def _main_unlocked(argv=None):
         return 2
     if args.reuse_run and not DATE_RE.match(args.reuse_run):
         print(f"[daily] bad --reuse-run {args.reuse_run!r}: use YYYY-MM-DD")
+        return 2
+    if args.resume and args.reuse_run:
+        print("[daily] --resume and --reuse-run cannot be combined")
         return 2
     if args.run_dir and not args.reuse_run:
         print("[daily] --run-dir is only for --reuse-run")
@@ -453,11 +459,12 @@ def _main_unlocked(argv=None):
         sys.path.insert(0, str(HERE))
         try:
             import run_v2
-            run_state.record_stage("v2_pipeline", "running", inputs={"date": date, "fresh": True})
-            stats = run_v2.run(date, fresh=True)
-            run_state.record_stage("v2_pipeline", "complete", inputs={"date": date, "fresh": True}, metrics=stats)
+            pipeline_inputs = {"date": date, "fresh": not args.resume, "resume": args.resume}
+            run_state.record_stage("v2_pipeline", "running", inputs=pipeline_inputs)
+            stats = run_v2.run(date, fresh=not args.resume, resume=args.resume)
+            run_state.record_stage("v2_pipeline", "complete", inputs=pipeline_inputs, metrics=stats)
         except Exception as e:
-            run_state.record_stage("v2_pipeline", "failed", inputs={"date": date, "fresh": True}, error=e)
+            run_state.record_stage("v2_pipeline", "failed", inputs={"date": date, "fresh": not args.resume, "resume": args.resume}, error=e)
             run_state.finish("failed", failed_stage="v2_pipeline")
             print(f"[daily] v2 run FAILED: {e}")
             print_report(date, paste_found=paste_found,
