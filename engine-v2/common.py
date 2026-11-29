@@ -108,6 +108,13 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         if source_parts.scheme.lower() == "https" and target_parts.scheme.lower() != "https":
             raise urllib.error.HTTPError(
                 req.full_url, code, "HTTPS downgrade redirect blocked", headers, fp)
+        blocked_path = re.search(
+            r"(?:^|/)(?:login|signin|sign-in|subscribe|subscription|paywall|"
+            r"captcha|challenge|verify|access-denied)(?:[-_/]|$)",
+            target_parts.path or "/", re.I)
+        if blocked_path:
+            raise urllib.error.HTTPError(
+                req.full_url, code, "login, paywall or challenge redirect blocked", headers, fp)
         validate_public_http_url(target)
         return super().redirect_request(req, fp, code, msg, headers, target)
 
