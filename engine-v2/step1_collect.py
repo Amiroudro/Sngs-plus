@@ -1054,11 +1054,16 @@ def _resolve_one_page(article):
             return "", ""
     except Exception:
         return "", ""
+    try:
+        image_allowed = rights_registry.image_metadata_decision(url)[0]
+    except Exception:
+        image_allowed = False
     for _attempt in range(2):
         try:
             html_text = common.fetch_text(url, timeout=20)
-            return (extract_page_title(html_text),
-                    extract_page_image(html_text, url))
+            title = extract_page_title(html_text)
+            image = extract_page_image(html_text, url) if image_allowed else ""
+            return title, image
         except Exception:
             continue
     return "", ""
