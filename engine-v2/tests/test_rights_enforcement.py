@@ -1,0 +1,126 @@
+"""Regression tests for fail-closed source rights and robots enforcement."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ENGINE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ENGINE))
+
+import common
+import rights_registry
+import step1_collect
+
+
+def approved_record():
+    return {
+        "publisher": "Test Publisher",
+        "source_enabled": True,
+        "metadata_status": "approved",
+        "metadata_scope": "headline and publication date only",
+        "metadata_evidence": "written permission reference TEST-001",
+        "page_metadata_status": "approved",
+        "page_metadata_scope": "headline metadata only",
+        "page_metadata_evidence": "written permission reference TEST-001",
+        "body_status": "licensed",
+        "body_scope": "full-text processing",
+        "body_evidence": "written licence reference TEST-002",
+        "automated_processing_status": "approved",
+        "automated_processing_scope": "automated indexing and summarisation",
+        "automated_processing_evidence": "written permission reference TEST-003",
+        "reviewed_at": "2026-01-01",
+        "review_due_at": "2099-01-01",
+        "expires_at": "2099-01-01",
+    }
+
+
+class RightsRegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.registry = {"version": 1, "policy": {"discovery_hosts": ["search.example"]},
+                         "publishers": {"publisher.example": approved_record()}}
+
+    def test_unknown_domain_denied(self):
+        self.assertFalse(rights_registry.metadata_decision(
+            "https://unknown.example/story", self.registry)[0])
+
+    def test_disabled_publisher_denied(self):
+        self.registry["publishers"]["publisher.example"]["source_enabled"] = False
+        self.assertFalse(rights_registry.metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_missing_automated_processing_scope_denied(self):
+        self.registry["publishers"]["publisher.example"]["automated_processing_scope"] = ""
+        self.assertFalse(rights_registry.metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_expired_review_denied(self):
+        self.registry["publishers"]["publisher.example"]["review_due_at"] = "2000-01-01"
+        self.assertFalse(rights_registry.metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_body_requires_separate_licence(self):
+        self.registry["publishers"]["publisher.example"]["body_status"] = "not_permitted"
+        self.assertFalse(rights_registry.body_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_discovery_host_is_not_publisher_permission(self):
+        self.assertTrue(rights_registry.discovery_host_allowed(
+            "https://search.example/rss", self.registry))
+        self.assertFalse(rights_registry.metadata_decision(
+            "https://publisher.example/story", {
+                "version": 1, "policy": {"discovery_hosts": ["search.example"]},
+                "publishers": {}
+            })[0])
+
+    def test_metadata_filter_strips_unlicensed_excerpt(self):
+        allowed, blocked = rights_registry.filter_metadata_items([{
+            "url": "https://publisher.example/story", "title": "Headline",
+            "summary": "Potentially unlicensed excerpt"
+        }], self.registry)
+        self.assertEqual(len(allowed), 1)
+        self.assertEqual(allowed[0]["summary"], "")
+        self.assertEqual(blocked, {})
+
+    def test_invalid_registry_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.json"
+            path.write_text('{"version": 2, "publishers": {}}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                rights_registry.load_registry(path)
+
+
+class CollectorEnforcementTests(unittest.TestCase):
+    def test_denied_route_is_not_fetched(self):
+        report, state = {}, {}
+        with patch.object(rights_registry, "discovery_host_allowed", return_value=False), \
+             patch.object(rights_registry, "metadata_decision",
+                          return_value=(False, "not approved")), \
+             patch.object(common, "robots_allowed", return_value=True), \
+             patch.object(common, "fetch_text") as fetch:
+            result = step1_collect._fetch_route(
+                "https://publisher.example/feed", "test", report, "rss", state)
+        self.assertIsNone(result)
+        fetch.assert_not_called()
+        self.assertIn("rights registry", report["test"]["status"])
+
+    def test_discovery_route_still_requires_item_publisher_rights(self):
+        registry = {"version": 1, "policy": {"discovery_hosts": ["search.example"]},
+                    "publishers": {}}
+        permitted, blocked = rights_registry.filter_metadata_items([{
+            "url": "https://unmapped.example/story", "title": "Headline",
+            "summary": ""
+        }], registry)
+        self.assertEqual(permitted, [])
+        self.assertEqual(blocked.get("unmapped.example"), 1)
+
+    def test_robots_failure_is_denied(self):
+        with patch.object(common, "_robots_rules_for_host", return_value=None):
+            self.assertFalse(common.robots_allowed("https://publisher.example/story"))
+
+    def test_invalid_robots_url_is_denied(self):
+        self.assertFalse(common.robots_allowed("file:///etc/passwd"))
+
+
+if __name__ == "__main__":
+    unittest.main()
