@@ -151,16 +151,29 @@ class RunState:
             if path.is_file():
                 output_hashes[str(path.resolve())] = sha256_file(path)
         previous = self.data["stages"].get(name, {})
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat(timespec="seconds")
+        started_at = (now_text if status == "running"
+                      else previous.get("started_at", now_text))
+        duration_seconds = None
+        if status in ("complete", "failed", "skipped"):
+            try:
+                started = datetime.fromisoformat(started_at)
+                duration_seconds = max(0.0, (now - started).total_seconds())
+            except (TypeError, ValueError):
+                duration_seconds = None
         self.data["stages"][name] = {
             "status": status,
-            "started_at": previous.get("started_at", utc_now()),
-            "updated_at": utc_now(),
+            "started_at": started_at,
+            "updated_at": now_text,
+            "duration_seconds": duration_seconds,
             "input_fingerprint": fingerprint(inputs or {}),
             "outputs": output_hashes,
             "metrics": metrics or {},
             "error": str(error) if error else "",
         }
         self.event("stage_" + status, stage=name, metrics=metrics or {},
+                   duration_seconds=duration_seconds,
                    error=str(error) if error else "")
         self.save()
 
