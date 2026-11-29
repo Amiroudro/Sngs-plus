@@ -348,37 +348,22 @@ void main() {
         (snapshot['totals'] as Map)['suppressed']);
   });
 
-  test('allowlist suppresses the pending HSC date spans', () async {
+  test('historical HSC dates use Bangla digits and month names', () async {
     final allowlist = await _loadAllowlist();
     final result = await _scanAll(allowlist);
-    const file = 'assets/editions/bn-2026-11-02.json';
-    const spans = ['2 December', '2 December 2026', '2-31 December'];
-
-    // The pending-fix entries must actually be doing work.
-    final suppressedHere =
-        result.suppressed.where((v) => v.file == file).length;
-    expect(suppressedHere, greaterThan(0));
-
-    // And no UNSUPPRESSED violation may sit inside an allowlisted span:
-    // e.g. the '2' and 'December' of '2 December' must never be reported,
-    // while the '31 December' results date (not allowlisted) still is.
-    for (final v in result.violations) {
-      if (v.file != file) continue;
-      for (final span in spans) {
-        var from = 0;
-        while (true) {
-          final at = v.value.indexOf(span, from);
-          if (at < 0) break;
-          expect(
-            v.violation.start < at ||
-                v.violation.end > at + span.length,
-            isTrue,
-            reason: 'Violation "${v.violation.match}" at '
-                '${v.location} lies inside allowlisted "$span".',
-          );
-          from = at + 1;
-        }
-      }
+    final file = result.scanned.where(
+      (v) => v.file == 'assets/editions/bn-2026-11-02.json',
+    );
+    expect(file, isNotEmpty);
+    expect(
+      result.suppressed.where(
+        (v) => v.file == 'assets/editions/bn-2026-11-02.json',
+      ),
+      isEmpty,
+    );
+    for (final value in file) {
+      expect(value.value, isNot(contains('1 December')));
+      expect(value.value, isNot(contains('2 December')));
     }
   });
 
