@@ -1,15 +1,15 @@
-# Sarangsho Plus
+# Nirjas
 
 Bilingual (Bengali-first) daily newspaper + exam-learning platform for Bangladeshi BCS/Bank job candidates. One repo holds the whole project so any collaborator — human or AI — can read it, edit it, and propose changes.
 
 ## Layout
 
-- `app/` — the Flutter app (Sarangsho Plus, v1.2.1, build 2013, package `com.sarangsho.plus`). Bengali-first: editions, vocab cards, quizzes, SRS revision, self-update from GitHub. Start with `app/README.md` and `app/BUILD_NOTES.md`.
+- `app/` — the Flutter app (Nirjas, v1.2.1, build 2013, package `com.nirjas.app`). Bengali-first: editions, vocab cards, quizzes, SRS revision, self-update from GitHub. Start with `app/README.md` and `app/BUILD_NOTES.md`.
 - `engine-v2/` — the v2 engine implementation (Python, standard library only). Its collection, ranking, conversion and 15-check publishing gate are implemented and tested. It is **not yet verified as the active daily job**: `engine-v2/CRON_INSTRUCTIONS_V2.md` explicitly says the external cron update has not been applied. Edition 11 (17 Nov 2026) is the planned first v2 edition, not a confirmed publication. Start with `engine-v2/PLAN.md`, `engine-v2/CONTRACTS.md`, `engine-v2/CRON_INSTRUCTIONS_V2.md`, `engine-v2/SOURCES.md`.
 - `engine-v1/` — the FROZEN v1 engine. It produced Editions 1–10 and the 7/7 proof (see `engine-v1/tracker.md`). Read it for history only; do not run it.
 - `frontend/` + `backend/` — the Astro web build. Deployment notes: `docs/INTEGRATION_STATUS.md`.
 - `editions/` — published edition JSON archive (English editions + Bangla overlays).
-- Public editions feed (what the app downloads): https://github.com/Amiroudro/sarangsho-plus-editions
+- Public editions feed (what the app downloads): https://github.com/Amiroudro/nirjas-editions
 
 ## How editions flow
 
