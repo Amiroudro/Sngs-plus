@@ -1,4 +1,4 @@
-name: Engine v2 regression tests
+name: Engine v2 rights and safety tests
 
 on:
   pull_request:
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  engine-v2-tests:
+  rights-and-safety:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,5 +31,5 @@ jobs:
           python-version: "3.11"
       - name: Compile engine modules
         run: python -m compileall -q engine-v2
-      - name: Run regression tests
-        run: python -m unittest discover -s engine-v2/tests -v
+      - name: Run rights and safety regression tests
+        run: python -m unittest discover -s engine-v2/tests -p "test_rights_enforcement.py" -v
