@@ -255,10 +255,10 @@ def _code_without_comments_and_strings(source):
     n = len(source)
     while i < n:
         if source.startswith("//", i):
-            end = source.find("\\n", i)
+            end = source.find("\n", i)
             if end < 0:
                 break
-            out.append("\\n")
+            out.append("\n")
             i = end + 1
             continue
         if source.startswith("/*", i):
@@ -272,14 +272,14 @@ def _code_without_comments_and_strings(source):
                     depth -= 1
                     i += 2
                 else:
-                    if source[i] == "\\n":
-                        out.append("\\n")
+                    if source[i] == "\n":
+                        out.append("\n")
                     i += 1
             continue
         quote_at = i
-        if source[i] in "rR" and i + 1 < n and source[i + 1] in "'\\\"":
+        if source[i] in "rR" and i + 1 < n and source[i + 1] in "'\"":
             quote_at = i + 1
-        if source[quote_at] in "'\\\"":
+        if source[quote_at] in "'\"":
             quote = source[quote_at]
             triple = source.startswith(quote * 3, quote_at)
             delimiter = quote * (3 if triple else 1)
@@ -288,17 +288,16 @@ def _code_without_comments_and_strings(source):
                 if source.startswith(delimiter, i):
                     i += len(delimiter)
                     break
-                if source[i] == "\\\\":
+                if source[i] == "\\":
                     i += 2
                 else:
-                    if source[i] == "\\n":
-                        out.append("\\n")
+                    if source[i] == "\n":
+                        out.append("\n")
                     i += 1
             continue
         out.append(source[i])
         i += 1
     return "".join(out)
-
 
 print("== 10. Dart hygiene: balanced delimiters + imports resolve ==")
 for f in sorted((APP / "lib").rglob("*.dart")):
