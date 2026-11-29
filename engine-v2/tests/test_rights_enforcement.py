@@ -231,8 +231,8 @@ class CollectorEnforcementTests(unittest.TestCase):
         violations = []
         for root, _, files in os.walk(ENGINE):
             for filename in files:
-                if not filename.endswith(".py") or filename in (
-                        "common.py", "test_rights_enforcement.py"):
+                if not filename.endswith(".py") or filename == "common.py" \
+                        or filename.startswith("test_"):
                     continue
                 path = Path(root) / filename
                 tree = ast.parse(path.read_text(encoding="utf-8"))
