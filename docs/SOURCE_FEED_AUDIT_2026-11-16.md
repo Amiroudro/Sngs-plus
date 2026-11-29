@@ -32,7 +32,7 @@ Third-party RSS directories are useful for discovery, but they do not replace a 
 
 ## Discovery references
 
-- Inkline's Bangladesh feed registry lists 43 publications and says its entries were feed-verified on 17 October 2026. Treat this as a discovery lead, not as Sarangsho Plus verification: https://inklinenews.com/feeds/bangladesh/
+- Inkline's Bangladesh feed registry lists 43 publications and says its entries were feed-verified on 17 October 2026. Treat this as a discovery lead, not as Nirjas verification: https://inklinenews.com/feeds/bangladesh/
 - The Bangladesh Department of Films and Publications' registered-newspaper list surfaced in this research is labelled through October 2022. It is useful for publisher identity and registration discovery, but too old to establish current activity or digital access: https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dfp/2024/12/e9761b4826ce491f93965e851bf92d55.pdf
 - A public directory updated 28 July 2026 separates national print newspapers, English newspapers and online-first publishers. It is a secondary directory and should be cross-checked against publisher-controlled sites: https://www.mediabangladesh.net/newspapers-bangladesh/
 
@@ -162,12 +162,12 @@ Examples with individual Inkline publication pages surfaced in this audit includ
 
 Inkline's profile pages report that Daily Inqilab and Risingbd robots.txt disallow several named AI crawlers in a scan dated 16 August 2026. This is a third-party report that must be checked against each publisher's current robots.txt and terms before any automated processing. The rights registry sets automated_processing_status=restricted for both sources until their current publisher-controlled robots.txt and terms are rechecked; the collector must not work around those rules.
 
-The registry's third-party feed claim is deliberately distinct from direct verification by Sarangsho Plus. Exact feed URL, direct response, item freshness, parsing, robots compatibility and permitted use remain unverified until tested from the actual deployment environment.
+The registry's third-party feed claim is deliberately distinct from direct verification by Nirjas. Exact feed URL, direct response, item freshness, parsing, robots compatibility and permitted use remain unverified until tested from the actual deployment environment.
 
 
 ## Automated processing permission is a separate gate
 
-Sarangsho Plus uses automated classification, fact extraction, translation, question generation and summarisation. Permission to read a public feed or collect a headline does not, by itself, establish permission for these processing steps. The operational registry therefore requires a separate automated_processing_status=approved record with a defined automated_processing_scope, evidence and a current review date before metadata enters the Engine. Article-page extraction and article-body processing retain their additional, separate gates.
+Nirjas uses automated classification, fact extraction, translation, question generation and summarisation. Permission to read a public feed or collect a headline does not, by itself, establish permission for these processing steps. The operational registry therefore requires a separate automated_processing_status=approved record with a defined automated_processing_scope, evidence and a current review date before metadata enters the Engine. Article-page extraction and article-body processing retain their additional, separate gates.
 
 Daily Inqilab and Risingbd have a third-party reported AI-crawler robots warning in Inkline's 16 August 2026 scan. This is recorded as a review warning, not as a final legal conclusion. Their current publisher-controlled robots.txt and terms must be checked directly before any automated processing is considered. The custom collector User-Agent must never be used to work around a restriction aimed at AI crawlers.
 
@@ -221,7 +221,7 @@ Independent directories corroborate the publisher identity and Rajshahi regional
 
 ## Concrete RSS route leads from third-party directories (16 Nov 2026)
 
-Chetmail's Bangladesh directory and the public Plenary OPML export independently expose the following candidate routes. These are **discovery leads**, not direct fetch tests by Sarangsho Plus. No route is promoted to `verified` or `active` from this table.
+Chetmail's Bangladesh directory and the public Plenary OPML export independently expose the following candidate routes. These are **discovery leads**, not direct fetch tests by Nirjas. No route is promoted to `verified` or `active` from this table.
 
 | Publisher | Candidate feed URL | Audit status |
 |---|---|---|
