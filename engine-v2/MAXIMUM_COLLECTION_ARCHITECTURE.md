@@ -202,13 +202,15 @@ Do not report “all 50 publishers checked” unless each of the 50 has an indiv
 P0:
 - Integrate `rights_registry.py` into every production fetch path: feed metadata, sitemap metadata, section/page metadata, slug-title resolution, body extraction, image metadata and any third-party discovery route.
 - Rights decision must happen before network fetch. Unknown publisher/domain, invalid registry, missing evidence, expired permission, overdue review or unapproved scope means deny.
-- For each fetch, verify the specific operation's scope. Body permission alone does not automatically grant derivative-summary, AI processing, training, republication, image downloading or permanent storage rights.
-- Separate `discovery_host_allowed` from publisher-content permission. Discovery provider results are candidate URLs only.
-- Change robots uncertainty/fetch failure to fail closed. Explicitly record `robots_unknown` / `robots_denied`; never treat unknown as allowed.
-- Respect paywalls, login walls, bot challenges, access restrictions and publisher rate limits. No bypass.
+- For each fetch, verify the specific operation's scope before network I/O. Machine-readable allow-lists are mandatory: `metadata_fields` must explicitly include `title` and `published_at`; `page_metadata_fields` must include `title`; image extraction requires a separate approved `image_metadata_status`, `image_metadata_fields` containing `og:image`, evidence and review dates.
+- Automated processing requires an explicit `automated_processing_uses` entry for the requested operation (currently `metadata_collection`, `page_metadata_extraction`, `body_extraction`, or `image_metadata_extraction`). A free-text scope or body licence alone is not a substitute for an operation grant.
+- Body permission alone does not automatically grant derivative-summary, AI processing, training, republication, image downloading or permanent storage rights.
+- Separate `discovery_host_allowed` from publisher-content permission. Discovery provider results are candidate URLs only and each publisher URL must pass its own registry decision.
+- Robots uncertainty, malformed policy and fetch failure fail closed. Record the reason; never treat unknown as allowed.
+- Respect paywalls, login walls, bot challenges, access restrictions and publisher rate limits. Cross-host redirects, HTTPS downgrades, and redirects into login/paywall/challenge paths are blocked. No bypass.
+- The shared HTTP transport rejects non-HTTP(S), credentials in URLs, non-standard ports, localhost/private/reserved IPs and mixed public/private DNS answers. It pins validated DNS results to the socket, preserves TLS hostname verification, disables environment proxies, and revalidates each same-host redirect hop.
 - Do not collect or store personal/sensitive data beyond what is necessary for the news record.
-- Validate every external URL (HTTPS preferred; reject local/private IPs, localhost, non-HTTP schemes, redirects to private networks and unsafe redirect chains) to prevent SSRF.
-- Use request timeouts, bounded retries, per-host concurrency and size limits.
+- Use request timeouts, bounded retries, per-host concurrency and response-size limits.
 - Keep secrets out of repository and logs.
 
 P1:
