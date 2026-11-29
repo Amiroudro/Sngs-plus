@@ -388,6 +388,25 @@ class SafeTransportTests(unittest.TestCase):
                 common.fetch("http://127.0.0.1/secret")
             build.assert_not_called()
 
+    def test_oversized_response_is_rejected(self):
+        from unittest.mock import patch
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def geturl(self):
+                return "https://publisher.example/"
+            def read(self, size=-1):
+                return b"12345"
+        with patch.object(common, "MAX_RESPONSE_BYTES", 4), \
+             patch.object(common, "_pin_url",
+                          return_value="https://publisher.example/"), \
+             patch("urllib.request.build_opener") as build:
+            build.return_value.open.return_value = Response()
+            with self.assertRaises(ValueError):
+                common.fetch("https://publisher.example/")
+
     def test_socket_connects_to_the_validated_pinned_ip(self):
         from unittest.mock import patch
         common._PINNED_DNS.destinations = {
