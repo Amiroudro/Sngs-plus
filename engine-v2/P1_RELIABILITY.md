@@ -6,7 +6,7 @@ and never authorises publication.
 
 ## Guarantees
 
-- Run state and pipeline JSON artifacts are written through same-directory temporary files,
+- Run state, pipeline JSON, staged conversion JSON/Markdown, and published JSON artifacts are written through same-directory temporary files,
   flushed, fsynced, and atomically replaced.
 - A per-run exclusive lock prevents two workers from mutating one run at once.
   A stale lock is intentionally not auto-deleted; an operator must verify that
