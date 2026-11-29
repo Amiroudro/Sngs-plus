@@ -50,6 +50,7 @@ _ROBOTS_CACHE = {}
 # hosts whose robots.txt fetch failed, with the error, so a run can
 # report why collection was blocked.
 ROBOTS_FETCH_FAILURES = {}
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 
 
 _PINNED_DNS = threading.local()
@@ -202,9 +203,16 @@ def fetch(url, timeout=25):
             if _normalised_host(source.hostname) != _normalised_host(final.hostname):
                 raise ValueError("cross-host final response blocked")
             _pin_url(final_url)
-            return response.read()
+            payload = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(payload) > MAX_RESPONSE_BYTES:
+                raise ValueError(
+                    f"response exceeds {MAX_RESPONSE_BYTES} byte safety limit")
+            return payload
     except http.client.IncompleteRead as exc:
         if exc.partial:
+            if len(exc.partial) > MAX_RESPONSE_BYTES:
+                raise ValueError(
+                    f"partial response exceeds {MAX_RESPONSE_BYTES} byte safety limit")
             return exc.partial
         raise
 
