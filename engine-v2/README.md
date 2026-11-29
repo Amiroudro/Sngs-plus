@@ -134,3 +134,17 @@ and carries the approved overlay into the app bundle byte for byte.
 The release gate validates the staged edition date against the full rule
 set. Running `python3 tools/validate_editions.py` from the repository
 still audits the whole archive, including older published editions.
+
+## Parallel collection
+
+Start a scratch run from a checked-out Git commit and the canonical
+published-editions archive.
+
+```bash
+python3 engine-v2/parallel_edition.py --date 2026-11-29 --published-editions /path/to/published/editions --output /path/to/new-scratch-output
+```
+
+`parallel-run.json` records the revision, publisher access decisions and
+pipeline result. Collection starts only when at least one publisher allows
+both metadata and body processing. A completed run prepares the worksheet
+for editorial review. The scratch run has no publication step.

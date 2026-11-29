@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  crypto: ^3.0.6
   shared_preferences: ^2.3.2
   url_launcher: ^6.3.1
   # Phase 5: downloaded editions are saved under the app documents

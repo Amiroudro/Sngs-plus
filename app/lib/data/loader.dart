@@ -24,6 +24,7 @@ import 'package:path_provider/path_provider.dart';
 import '../models.dart';
 import '../services/edition_download_service.dart';
 import '../state/app_state.dart';
+import 'publication_contract.dart';
 
 class EditionLoadResult {
   final List<Edition> editions;
@@ -60,40 +61,23 @@ Future<EditionLoadResult> loadEditions() async {
 
   var editions = <Edition>[];
   for (final entry in entries) {
+    if (entry.file.isEmpty) continue;
     final raw = await rootBundle.loadString('assets/editions/${entry.file}');
     final data = jsonDecode(raw) as Map<String, dynamic>;
     final edition = Edition.fromJson(data, statusOverride: entry.status);
 
-    // Bengali overlay is optional: a missing overlay file simply means
-    // the edition shows in English (with the language toggle).
+    final versioned = data.containsKey('publication_contract');
     try {
-      final bnRaw =
+      final rawBangla =
           await rootBundle.loadString('assets/editions/${entry.bnFile}');
-      final bnJson = jsonDecode(bnRaw) as Map<String, dynamic>;
-      final bnStories = bnJson['stories'];
-      if (bnStories is Map) {
-        for (final story in edition.stories) {
-          final bs = bnStories[story.id];
-          if (bs is Map<String, dynamic>) {
-            story.bn = BnStory.fromJson(bs);
-          } else if (bs is Map) {
-            story.bn = BnStory.fromJson(Map<String, dynamic>.from(bs));
-          }
-        }
-      }
-      final bnMcqs = bnJson['mcqs'];
-      if (bnMcqs is Map) {
-        for (final mcq in edition.mcqs) {
-          final bm = bnMcqs['${mcq.no}'];
-          if (bm is Map<String, dynamic>) {
-            mcq.bn = BnMcq.fromJson(bm);
-          } else if (bm is Map) {
-            mcq.bn = BnMcq.fromJson(Map<String, dynamic>.from(bm));
-          }
-        }
-      }
+      final overlay = versioned
+          ? reviewedBangla(data, edition, rawBangla)
+          : jsonDecode(rawBangla) as Map<String, dynamic>;
+      if (overlay == null) continue;
+      attachBangla(edition, overlay);
     } catch (_) {
-      // No Bengali overlay for this edition — English source is used.
+      if (versioned) continue;
+      // Historical editions may be missing their optional overlay.
     }
 
     editions.add(edition);
@@ -166,30 +150,19 @@ Future<List<Edition>> loadDownloadedEditions({
             jsonDecode(await f.readAsString()) as Map<String, dynamic>;
         final edition = validateDownloadedEdition(json);
         if (edition == null) continue;
-        // Bengali overlay next to the download, same rule as bundled.
-        try {
-          final bnFile = File(
-            '${dir.path}/bn-${edition.date}.json',
-          );
-          if (await bnFile.exists()) {
-            final bnJson = jsonDecode(await bnFile.readAsString())
+        if (json.containsKey('publication_contract')) {
+          final overlay = cachedReviewedBangla(json, edition);
+          if (overlay == null) continue;
+          attachBangla(edition, overlay);
+        } else {
+          try {
+            final file = File('${dir.path}/bn-${edition.date}.json');
+            final overlay = jsonDecode(await file.readAsString())
                 as Map<String, dynamic>;
-            final bnStories = bnJson['stories'];
-            if (bnStories is Map) {
-              for (final story in edition.stories) {
-                final bs = bnStories[story.id];
-                if (bs is Map<String, dynamic>) {
-                  story.bn = BnStory.fromJson(bs);
-                } else if (bs is Map) {
-                  story.bn = BnStory.fromJson(
-                    Map<String, dynamic>.from(bs),
-                  );
-                }
-              }
-            }
+            attachBangla(edition, overlay);
+          } catch (_) {
+            // Historical editions may be missing their optional overlay.
           }
-        } catch (_) {
-          // No / bad overlay — the edition still shows in English.
         }
         out.add(edition);
       } catch (_) {

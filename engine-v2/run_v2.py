@@ -143,8 +143,9 @@ def _metadata_only_record(decision, article):
 
 
 
-def run(date, fresh=False):
-    outdir = HERE / "runs" / date
+def run(date, fresh=False, *, output_dir=None, published_editions=None):
+    outdir = Path(output_dir) if output_dir is not None else HERE / "runs" / date
+    editions_dir = Path(published_editions) if published_editions is not None else HERE.parent / "editions"
     outdir.mkdir(parents=True, exist_ok=True)
     stats = {}
 
@@ -153,7 +154,7 @@ def run(date, fresh=False):
     fresh_clusters = None
     if fresh or not articles_path.exists():
         from step1_collect import collect as step1_collect
-        kept, report, fresh_clusters, meta = step1_collect(date, bodies=False)
+        kept, report, fresh_clusters, meta = step1_collect(date, bodies=False, persist_state=output_dir is None)
         _save_json(articles_path, {"date": date, "collected": len(kept),
                                    "articles": kept})
         _save_json(outdir / f"clusters-{date}.json",
@@ -404,7 +405,7 @@ def run(date, fresh=False):
     # Deterministic extraction from the kept articles' fact lists;
     # A trial or rejected run does not consume vocabulary. Use the
     # published archive for novelty and revision history.
-    vocab = build_vocab(final_items, date, editions_dir=HERE.parent / "editions",
+    vocab = build_vocab(final_items, date, editions_dir=editions_dir,
                         include_candidates=True)
     _save_json(outdir / f"vocab-{date}.json", vocab)
     stats["vocab"] = vocab["stats"]

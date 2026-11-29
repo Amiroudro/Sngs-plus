@@ -879,7 +879,7 @@ def fetch_bodies_for_kept(articles):
         allowed, reason = rights_registry.body_decision(a["url"])
         if not allowed:
             a["body_text"] = ""
-            a["body_error"] = f"blocked by rights registry: {reason}"
+            a["body_error"] = f"rights registry: {reason}"
             continue
         if not common.robots_allowed(a["url"]):
             a["body_text"] = ""

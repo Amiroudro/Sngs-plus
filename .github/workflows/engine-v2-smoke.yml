@@ -4,11 +4,17 @@ on:
   pull_request:
     paths:
       - "engine-v2/**"
+      - "app/lib/**"
+      - "app/test/phase5_test.dart"
+      - "app/pubspec.*"
       - ".github/workflows/engine-v2-smoke.yml"
   push:
     branches: [main, "rebuild/exam-first-engine"]
     paths:
       - "engine-v2/**"
+      - "app/lib/**"
+      - "app/test/phase5_test.dart"
+      - "app/pubspec.*"
       - ".github/workflows/engine-v2-smoke.yml"
   workflow_dispatch:
 
@@ -69,3 +75,17 @@ jobs:
           python tests/test_learning_module.py
           python tests/test_run_v2_daily.py
           python tests/test_publish_v2.py
+
+  flutter-edition-delivery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          cache: true
+      - name: Verify Flutter edition loading and rollback
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter test test/phase5_test.dart

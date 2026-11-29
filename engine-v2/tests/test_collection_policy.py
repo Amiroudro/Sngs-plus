@@ -2,10 +2,14 @@ import sys
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+import json
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ENGINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ENGINE))
 
+from parallel_edition import main as run_parallel
 from step1_collect import coverage_window, dedupe_by_url, parse_plain_sitemap, split_coverage  # noqa: E402
 
 
@@ -46,6 +50,20 @@ class CollectionPolicyTests(unittest.TestCase):
         self.assertEqual(dedupe_by_url([
             {"url": candidates[0]["url"], "published": ""}, candidates[0],
         ]), candidates[:1])
+
+    def test_parallel_run_reports_blocked_registry_without_collecting(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "index.json").write_text('{"editions": []}')
+            with patch("parallel_edition.subprocess.check_output", side_effect=["a" * 40, ""]), \
+                    patch("parallel_edition.run") as run:
+                code = run_parallel(["--date", "2026-11-29", "--published-editions",
+                                     str(root), "--output", str(root / "trial")])
+                run.assert_not_called()
+            self.assertEqual(code, 1)
+            result = json.loads((root / "trial" / "parallel-run.json").read_text())
+            self.assertEqual(result["status"], "blocked_source_permissions")
+            self.assertFalse(any(row["body_allowed"] for row in result["sources"]))
 
 
 if __name__ == "__main__":

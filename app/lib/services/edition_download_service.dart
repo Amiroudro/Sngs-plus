@@ -44,6 +44,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/publication_contract.dart';
 import '../models.dart';
 
 /// The fetch function, injectable so tests can use a fake instead of
@@ -198,7 +199,12 @@ class EditionDownloadService {
           final json =
               jsonDecode(await f.readAsString()) as Map<String, dynamic>;
           final edition = validateDownloadedEdition(json);
-          if (edition != null) out.add(edition.date);
+          if (edition == null) continue;
+          if (json.containsKey('publication_contract') &&
+              cachedReviewedBangla(json, edition) == null) {
+            continue;
+          }
+          out.add(edition.date);
         } catch (_) {
           // Invalid saved file — ignored, never trusted.
         }
@@ -297,6 +303,29 @@ class EditionDownloadService {
     );
   }
 
+  Future<_DownloadOutcome> _saveReviewedEdition(
+    Directory dir,
+    File destination,
+    Map<String, dynamic> english,
+    String bangla,
+  ) async {
+    final content = jsonEncode({...english, cachedBanglaKey: bangla});
+    if (await destination.exists() && await destination.readAsString() == content) {
+      return _DownloadOutcome.unchanged;
+    }
+    // Place the temporary file on the same filesystem so one rename
+    // promotes English and Bangla together.
+    final temporary = await dir.createTemp('.edition-');
+    try {
+      final draft = File('${temporary.path}/edition.json');
+      await draft.writeAsString(content, flush: true);
+      await draft.rename(destination.path);
+    } finally {
+      await temporary.delete(recursive: true);
+    }
+    return _DownloadOutcome.saved;
+  }
+
   /// Downloads, validates and saves one edition (+ its Bengali
   /// overlay when the server offers one). Returns [saved] when new
   /// or changed content was written, [unchanged] when the server
@@ -318,6 +347,15 @@ class EditionDownloadService {
       }
       final dir = await downloadedDir();
       final file = File('${dir.path}/data-${edition.date}.json');
+      if (json.containsKey('publication_contract')) {
+        final bangla = await _fetch(indexUri.resolve(entry.bnFile)).timeout(
+          const Duration(seconds: 20),
+        );
+        final overlay = reviewedBangla(json, edition, bangla);
+        if (overlay == null) return _DownloadOutcome.failed;
+        attachBangla(edition, overlay);
+        return await _saveReviewedEdition(dir, file, json, bangla);
+      }
       var changed = false;
       try {
         final existing = await file.readAsString();

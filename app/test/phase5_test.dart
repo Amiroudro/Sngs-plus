@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sarangsho_plus/data/loader.dart';
 import 'package:sarangsho_plus/data/story_layout.dart';
@@ -500,6 +501,61 @@ void main() {
       expect(result.downloaded, ['2026-11-09']);
       final parsed = jsonDecode(await savedFile.readAsString());
       expect(parsed['stories'][0]['headline'], 'Corrected story');
+    });
+
+    test('versioned edition promotes both languages after verification',
+        () async {
+      const day = '2026-11-09';
+      const indexUrl = 'https://example.com/editions/index.json';
+      final bangla = jsonEncode({
+        'edition_date': day,
+        'language': 'bn',
+        'status': 'published',
+        'stories': {
+          'S01': {'headline': 'বাংলা শিরোনাম', 'translation_status': 'approved'},
+        },
+        'mcqs': {},
+      });
+      String publishedEnglish(String title) => jsonEncode({
+        ...editionJson(day, headline: title),
+        'status': 'published',
+        'publication_contract': {
+          'version': 1,
+          'bangla_sha256': sha256.convert(utf8.encode(bangla)).toString(),
+        },
+      });
+      var english = publishedEnglish('Approved story');
+      String? remoteBangla = '$bangla ';
+      final service = EditionDownloadService(
+        fetcher: (url) async {
+          if (url.toString() == indexUrl) {
+            return jsonEncode({'editions': [{'edition_date': day, 'status': 'published'}]});
+          }
+          if (url.path.endsWith('/data-$day.json')) return english;
+          if (remoteBangla == null) throw const HttpException('404');
+          return remoteBangla!;
+        },
+        documentsDir: () async => tempDir,
+      );
+      await EditionDownloadService.setStoredIndexUrl(indexUrl);
+      final directory = Directory('${tempDir.path}/downloaded_editions');
+      final saved = File('${directory.path}/data-$day.json');
+      Future<EditionDownloadResult> update() =>
+          service.checkForUpdates(bundledDates: {'2026-11-08'});
+      expect((await update()).downloaded, isEmpty);
+      expect(await saved.exists(), isFalse);
+
+      remoteBangla = bangla;
+      expect((await update()).downloaded, [day]);
+      final editions = await loadDownloadedEditions(downloadDirOverride: directory);
+      expect(editions.single.stories.single.headline, 'Approved story');
+      expect(editions.single.stories.single.bn?.headline, 'বাংলা শিরোনাম');
+      final original = await saved.readAsString();
+
+      english = publishedEnglish('Incomplete correction');
+      remoteBangla = null;
+      expect((await update()).downloaded, isEmpty);
+      expect(await saved.readAsString(), original);
     });
 
     test('identical newest content is not reported as downloaded',

@@ -6,6 +6,8 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from syllabus_suggestions import suggest_topics
+
 
 def artifact_hashes(run_dir, edition_date):
     required = ("page", "articles", "questions", "vocab")
@@ -34,6 +36,7 @@ def prepare(run_dir, edition_date, published_headwords):
                       "bangla_reviewed": False, "prose": None},
         "stories": [{
             "story_id": item["id"], "headline_for_reference": item["headline"],
+            "syllabus_suggestions": suggest_topics(item),
             "syllabus": {"fit": 0, "topic_id": "", "track_id": ""},
             "significance": 0, "learning_value": 0, "past_papers": [],
             "central_claims_reviewed": False, "bangla_reviewed": False, "prose": None,

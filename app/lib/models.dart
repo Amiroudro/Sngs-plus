@@ -1564,9 +1564,16 @@ class EditionIndexEntry {
   });
 
   factory EditionIndexEntry.fromJson(Map<String, dynamic> json) {
+    final date = asStr(json['edition_date']) ?? '';
+    final file = asStr(json['file']);
+    final validDate = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date);
     return EditionIndexEntry(
-      date: asStr(json['edition_date']) ?? '',
-      file: asStr(json['file']) ?? '',
+      date: date,
+      file: file != null && file.isNotEmpty
+          ? file
+          : validDate
+              ? 'data-$date.json'
+              : '',
       status: asStr(json['status']),
       review: asStr(json['review']),
       coverage: asStr(json['coverage']),

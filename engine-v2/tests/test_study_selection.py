@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from syllabus_suggestions import suggest_topics
 from study_selection import assess_story, build_selection_review
 
 
@@ -52,6 +53,17 @@ class StudySelectionTests(unittest.TestCase):
         )
         payload["published_headwords"] = []
         self.assertEqual(build_selection_review(payload)["vocabulary"], [word])
+
+    def test_syllabus_suggestions_link_supported_topics_to_official_sections(self):
+        self.assertEqual(suggest_topics({"headline": "Police investigate a local theft"}), [])
+        suggestions = suggest_topics({
+            "headline": "High Court reviews changes to school admission",
+            "facts_en": [{"quote": "The Ministry published the revised education policy."}],
+        })
+        self.assertEqual({row["topic_id"] for row in suggestions},
+                         {"BD-LAW-JUSTICE", "BD-EDUCATION"})
+        self.assertTrue(all(row["syllabus_url"].startswith("https://bpsc.gov.bd/")
+                            and row["matched_terms"] for row in suggestions))
 
 
 if __name__ == "__main__":
