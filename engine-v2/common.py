@@ -517,6 +517,18 @@ def robots_fetch_failures():
     (those hosts were denied, fail-closed)."""
     return dict(ROBOTS_FETCH_FAILURES)
 
+def robots_block_status(url):
+    """Return a machine-readable reason after robots_allowed() denied a URL."""
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+        host = host[4:] if host.startswith("www.") else host
+    except Exception:
+        return "robots_unknown", "invalid URL while evaluating robots policy"
+    failure = ROBOTS_FETCH_FAILURES.get(host)
+    if failure is not None:
+        return "robots_unknown", f"robots.txt retrieval failed: {failure}"
+    return "robots_denied", "robots.txt disallows this path or no verified policy is available"
+
 
 def today_dhaka():
     """Today's date (YYYY-MM-DD) in Asia/Dhaka."""
