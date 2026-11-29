@@ -22,6 +22,8 @@ and never authorises publication.
 
 ## Integration contract
 
+The daily orchestrator now takes an exclusive per-run lock and persists stage transitions for the pipeline, converter, exporter, and publication gate. A lock collision exits before mutating the run. The run record distinguishes completion at the human-review gate from an approved publication.
+
 run_state.py exposes RunState, exclusive_run_lock, atomic_write_json,
 artifact_manifest, fingerprint, and sha256_file. Orchestrators should acquire
 the run lock before mutating a run directory, record each stage as
