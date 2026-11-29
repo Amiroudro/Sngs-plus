@@ -69,7 +69,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 EDITIONS_DIR = ROOT / "editions"
 RUNS_DIR = HERE / "runs"
-PUBLISH_SCRIPT = HERE / "publish_v2.py"\nsys.path.insert(0, str(HERE))\nfrom run_state import RunState
+PUBLISH_SCRIPT = HERE / "publish_v2.py"
+sys.path.insert(0, str(HERE))
+from run_state import RunState
 CONVERT_SCRIPT = HERE / "convert_to_app.py"
 EXPORT_SCRIPT = HERE / "export_app_format.py"
 
@@ -449,9 +451,13 @@ def main(argv=None):
         sys.path.insert(0, str(HERE))
         try:
             import run_v2
-            run_state.record_stage("v2_pipeline", "running", inputs={"date": date, "fresh": True})\n            stats = run_v2.run(date, fresh=True)\n            run_state.record_stage("v2_pipeline", "complete", inputs={"date": date, "fresh": True}, metrics=stats)
+            run_state.record_stage("v2_pipeline", "running", inputs={"date": date, "fresh": True})
+            stats = run_v2.run(date, fresh=True)
+            run_state.record_stage("v2_pipeline", "complete", inputs={"date": date, "fresh": True}, metrics=stats)
         except Exception as e:
-            run_state.record_stage("v2_pipeline", "failed", inputs={"date": date, "fresh": True}, error=e)\n            run_state.finish("failed", failed_stage="v2_pipeline")\n            print(f"[daily] v2 run FAILED: {e}")
+            run_state.record_stage("v2_pipeline", "failed", inputs={"date": date, "fresh": True}, error=e)
+            run_state.finish("failed", failed_stage="v2_pipeline")
+            print(f"[daily] v2 run FAILED: {e}")
             print_report(date, paste_found=paste_found,
                          paste_count=paste_count, stats={},
                          gate=None, published=False,
@@ -466,7 +472,8 @@ def main(argv=None):
               f"{stats.get('page_items')} items")
 
         # ---- Step 3: convert to app format (staging only) -----------
-        run_state.record_stage("convert", "running", inputs={"date": date})\n        rc, _ = run_cmd([sys.executable, str(CONVERT_SCRIPT),
+        run_state.record_stage("convert", "running", inputs={"date": date})
+        rc, _ = run_cmd([sys.executable, str(CONVERT_SCRIPT),
                          "--date", date, "--run-dir", str(run_dir),
                          "--staging", str(staging)],
                         "convert (convert_to_app.py)")
@@ -553,7 +560,8 @@ def main(argv=None):
                                  "approved: true (reviewer + notes), then "
                                  "re-run with --publish"])
         return 1
-    run_state.finish("completed", gate_passed=True, publication_status="published_after_approval")\n    print(f"[daily] PUBLISHED ({why}).")
+    run_state.finish("completed", gate_passed=True, publication_status="published_after_approval")
+    print(f"[daily] PUBLISHED ({why}).")
     print_report(date, paste_found=paste_found,
                  paste_count=paste_count, stats=stats,
                  gate=review, published=True,
