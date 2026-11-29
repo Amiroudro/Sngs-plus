@@ -119,19 +119,15 @@ def findDart() {
     return 'dart'
 }
 
-tasks.register('validateEditions') {
-    doLast {
-        // Edition validator lives at the REPO root (sarangsho-plus/tools);
-        // the Bengali validator lives under app/tools.
-        def repoToolsDir = "${rootProject.projectDir}/../../tools"
-        def appToolsDir = "${rootProject.projectDir}/../tools"
-        exec {
-            commandLine 'python3', "${repoToolsDir}/validate_editions.py"
-        }
-        exec {
-            commandLine findDart(), "${appToolsDir}/validate_bangla.dart"
-        }
-    }
+def repoToolsDir = new File(rootProject.projectDir, '../../tools').canonicalPath
+def appToolsDir = new File(rootProject.projectDir, '../tools').canonicalPath
+
+tasks.register('validateEditions', Exec) {
+    commandLine 'python3', new File(repoToolsDir, 'validate_editions.py').absolutePath
+}
+
+tasks.register('validateBangla', Exec) {
+    commandLine findDart(), new File(appToolsDir, 'validate_bangla.dart').absolutePath
 }
 
 // `preReleaseBuild` is created by the Android plugin after evaluation,
@@ -140,6 +136,7 @@ tasks.register('validateEditions') {
 // found").
 afterEvaluate {
     tasks.named('preReleaseBuild') {
-        dependsOn validateEditions
+        dependsOn tasks.named('validateEditions')
+        dependsOn tasks.named('validateBangla')
     }
 }
