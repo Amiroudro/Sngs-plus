@@ -89,6 +89,37 @@ class RunStateTests(unittest.TestCase):
             self.assertNotEqual(first["manifest_fingerprint"],
                                 third["manifest_fingerprint"])
 
+    def test_stage_timing_is_recorded_and_retry_resets_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = run_state.RunState(tmp)
+            state.data["stages"]["collect"] = {
+                "status": "failed", "started_at": "2000-01-01T00:00:00+00:00"
+            }
+            state.save()
+            state.record_stage("collect", "running", inputs={"date": "2026-11-29"})
+            started = state.data["stages"]["collect"]["started_at"]
+            self.assertNotEqual(started, "2000-01-01T00:00:00+00:00")
+            state.record_stage("collect", "complete", inputs={"date": "2026-11-29"})
+            stage = state.data["stages"]["collect"]
+            self.assertIsInstance(stage["duration_seconds"], (int, float))
+            self.assertGreaterEqual(stage["duration_seconds"], 0)
+            events = [json.loads(line) for line in state.events_path.read_text(
+                encoding="utf-8").splitlines()]
+            self.assertIn("duration_seconds", events[-1])
+
+    def test_changed_rights_fingerprint_invalidates_collection_checkpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "articles.json"
+            output.write_text('{"articles":[]}', encoding="utf-8")
+            state = run_state.RunState(root)
+            approved = {"date": "2026-11-29", "rights_ledger_sha256": "approved-v1"}
+            state.record_stage("collect", "complete", inputs=approved,
+                               outputs=[output])
+            self.assertTrue(state.reusable("collect", approved))
+            changed = {"date": "2026-11-29", "rights_ledger_sha256": "approved-v2"}
+            self.assertFalse(state.reusable("collect", changed))
+
     def test_invalid_status_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = run_state.RunState(tmp)
