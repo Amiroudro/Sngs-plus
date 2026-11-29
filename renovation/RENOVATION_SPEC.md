@@ -7,7 +7,7 @@ Source format: the ADP sample Rudro pasted (ChatGPT's renovated article, "ADP im
 
 - ALL 16 live editions: `editions/data-2026-11-01.json` … `data-2026-11-16.json`.
 - 225 stories total (backfills 1–6 Nov: 90; daily 7–16 Nov: 135).
-- Source of truth = the LOCAL files in `~/workspace/sarangsho-plus/editions/`.
+- Source of truth = the LOCAL files in `~/workspace/nirjas/editions/`.
   Do NOT use the live-site files (they carry ChatGPT's earlier renovation bits;
   the new format supersedes them). Note divergences in the run log; do not block on them.
 
@@ -78,8 +78,8 @@ Step 6.
 
 ## Staging (do NOT publish)
 
-- Write renovated files to `~/workspace/sarangsho-plus/renovated-editions/data-YYYY-MM-DD.json`.
-- Write a per-edition report `~/workspace/sarangsho-plus/renovated-editions/report-YYYY-MM-DD.md`:
+- Write renovated files to `~/workspace/nirjas/renovated-editions/data-YYYY-MM-DD.json`.
+- Write a per-edition report `~/workspace/nirjas/renovated-editions/report-YYYY-MM-DD.md`:
   stories done, GK sources used, any story skipped (with reason), any fact that
   could not be verified, MCQ letter counts per story.
 - Do NOT touch `editions/`, `app/`, the live site, GitHub, `index.json`, `MEMORY.md`,
