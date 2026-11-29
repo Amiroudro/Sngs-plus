@@ -405,7 +405,7 @@ void main() {
         edition,
         edition.stories.first,
       );
-    });
+    }, skip: !Directory('../renovated-editions').existsSync());
     testWidgets('no-module light small', (t) async {
       final edition =
           bundledEditions.firstWhere((e) => e.date == '2026-11-17');
