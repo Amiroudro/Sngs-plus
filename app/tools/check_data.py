@@ -53,6 +53,14 @@ print("== 1. Asset copies byte-identical to source editions ==")
 # Edition-count-agnostic: iterate index.json instead of hard-coding dates.
 _index_pre = load(ASSETS / "index.json")
 _asset_names = ["index.json"] + [e["file"] for e in _index_pre["editions"]]
+_indexed_data_names = {name for name in _asset_names if name.startswith("data-")}
+_unindexed_data = sorted(
+    p.name for p in ASSETS.glob("data-*.json")
+    if p.name not in _indexed_data_names
+)
+check(not _unindexed_data,
+      "no unindexed draft editions bundled" +
+      (f": {', '.join(_unindexed_data)}" if _unindexed_data else ""))
 for name in _asset_names:
     check(md5(SRC / name) == md5(ASSETS / name), f"{name} identical")
 # bn overlays live only in assets (no source copy): just check presence.
