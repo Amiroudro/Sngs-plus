@@ -9,9 +9,11 @@ User-Agent: the SarangshoPlus UA is used for every fetch, so hosts
 see one consistent, identifiable crawler.
 """
 import html as _html
+import http.client
 import ipaddress
 import re
 import socket
+import threading
 import ssl
 import unicodedata
 import urllib.parse
@@ -50,52 +52,110 @@ _ROBOTS_CACHE = {}
 ROBOTS_FETCH_FAILURES = {}
 
 
+_PINNED_DNS = threading.local()
+
+
 def _normalised_host(host):
     host = (host or "").lower().rstrip(".")
     return host[4:] if host.startswith("www.") else host
 
 
-def validate_public_http_url(url, resolver=None):
-    """Reject unsafe URL forms and any destination resolving to a non-public IP.
-
-    Resolution is checked for every initial URL and redirect hop. Proxies are
-    disabled in the opener, so an environment proxy cannot hide the target.
-    """
+def _validated_target(url, resolver=None):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise ValueError("only HTTP(S) URLs are permitted")
+    if not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("URL host is missing or credentials are embedded")
+    port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+    if port not in (80, 443):
+        raise ValueError("non-standard destination port is blocked")
+    host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
     try:
-        parsed = urllib.parse.urlsplit(url)
-        if parsed.scheme.lower() not in ("http", "https"):
-            raise ValueError("only HTTP(S) URLs are permitted")
-        if not parsed.hostname or parsed.username or parsed.password:
-            raise ValueError("URL host is missing or credentials are embedded")
-        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
-        if port not in (80, 443):
-            raise ValueError("non-standard destination port is blocked")
-        host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
-        try:
-            literal = ipaddress.ip_address(host)
-            addresses = [literal]
-        except ValueError:
-            lookup = resolver or socket.getaddrinfo
-            records = lookup(host, port, type=socket.SOCK_STREAM)
-            addresses = [ipaddress.ip_address(item[4][0].split("%", 1)[0])
-                         for item in records]
-        if not addresses:
-            raise ValueError("destination has no resolved addresses")
-        for address in addresses:
-            if (not address.is_global or address.is_private or address.is_loopback
-                    or address.is_link_local or address.is_multicast
-                    or address.is_reserved or address.is_unspecified):
-                raise ValueError("destination resolves to a non-public IP address")
-        return urllib.parse.urlunsplit((parsed.scheme.lower(), parsed.netloc,
+        literal = ipaddress.ip_address(host)
+        addresses = [literal]
+    except ValueError:
+        lookup = resolver or socket.getaddrinfo
+        records = lookup(host, port, type=socket.SOCK_STREAM)
+        addresses = [ipaddress.ip_address(item[4][0].split("%", 1)[0])
+                     for item in records]
+    if not addresses:
+        raise ValueError("destination has no resolved addresses")
+    for address in addresses:
+        if (not address.is_global or address.is_private or address.is_loopback
+                or address.is_link_local or address.is_multicast
+                or address.is_reserved or address.is_unspecified):
+            raise ValueError("destination resolves to a non-public IP address")
+    safe_url = urllib.parse.urlunsplit((parsed.scheme.lower(), parsed.netloc,
                                         parsed.path or "/", parsed.query, ""))
+    return safe_url, host, port, [str(address) for address in addresses]
+
+
+def validate_public_http_url(url, resolver=None):
+    """Reject unsafe URL forms and non-public destinations."""
+    try:
+        return _validated_target(url, resolver=resolver)[0]
     except ValueError:
         raise
     except Exception as exc:
         raise ValueError("destination validation failed: " + str(exc)) from exc
 
 
+def _pin_url(url):
+    """Resolve, validate and pin the exact public IPs used by the socket."""
+    safe_url, host, port, addresses = _validated_target(url)
+    destinations = getattr(_PINNED_DNS, "destinations", None)
+    if destinations is None:
+        destinations = {}
+        _PINNED_DNS.destinations = destinations
+    destinations[(host, port)] = addresses
+    return safe_url
+
+
+class _PinnedConnectionMixin:
+    def _connect_to_pinned_ip(self):
+        host = self.host.encode("idna").decode("ascii").lower().rstrip(".")
+        key = (host, self.port)
+        addresses = getattr(_PINNED_DNS, "destinations", {}).get(key)
+        if not addresses:
+            raise OSError("no validated pinned DNS destination for request host")
+        last_error = None
+        for address in addresses:
+            try:
+                return socket.create_connection(
+                    (address, self.port), self.timeout, self.source_address)
+            except OSError as exc:
+                last_error = exc
+        raise OSError("all validated destination IPs failed") from last_error
+
+
+class _PinnedHTTPConnection(_PinnedConnectionMixin, http.client.HTTPConnection):
+    def connect(self):
+        if self._tunnel_host:
+            raise OSError("HTTP tunnelling is disabled")
+        self.sock = self._connect_to_pinned_ip()
+
+
+class _PinnedHTTPSConnection(_PinnedConnectionMixin, http.client.HTTPSConnection):
+    def connect(self):
+        if self._tunnel_host:
+            raise OSError("HTTPS tunnelling is disabled")
+        sock = self._connect_to_pinned_ip()
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context,
+                            check_hostname=self._check_hostname)
+
+
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Permit only same-host redirects and never downgrade HTTPS to HTTP."""
+    """Permit only same-host redirects; pin each hop and block access walls."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
         source_parts = urllib.parse.urlsplit(req.full_url)
@@ -115,24 +175,23 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         if blocked_path:
             raise urllib.error.HTTPError(
                 req.full_url, code, "login, paywall or challenge redirect blocked", headers, fp)
-        validate_public_http_url(target)
+        _pin_url(target)
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
 def fetch(url, timeout=25):
-    """Fetch bytes through an SSRF-aware, redirect-restricted HTTP transport.
+    """Fetch through a pinned-IP, SSRF-aware and redirect-restricted transport.
 
-    All destinations are checked before I/O. Redirects are limited to the
-    same host (www alias accepted), revalidated, and cannot downgrade HTTPS.
-    Environment proxies are disabled. Partial reads remain usable for known
-    publishers whose servers close a response mid-stream.
+    DNS is resolved and validated once per hop, then the socket connects to
+    that exact validated IP while TLS still verifies the original hostname.
+    Proxies are disabled. Cross-host and HTTPS-downgrade redirects are denied.
     """
-    import http.client
-    safe_url = validate_public_http_url(url)
+    safe_url = _pin_url(url)
     req = urllib.request.Request(safe_url, headers=UA)
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
-        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+        _PinnedHTTPHandler(),
+        _PinnedHTTPSHandler(context=ssl.create_default_context()),
         _SafeRedirectHandler(),
     )
     try:
@@ -142,7 +201,7 @@ def fetch(url, timeout=25):
             final = urllib.parse.urlsplit(final_url)
             if _normalised_host(source.hostname) != _normalised_host(final.hostname):
                 raise ValueError("cross-host final response blocked")
-            validate_public_http_url(final_url)
+            _pin_url(final_url)
             return response.read()
     except http.client.IncompleteRead as exc:
         if exc.partial:
