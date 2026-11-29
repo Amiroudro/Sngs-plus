@@ -507,6 +507,9 @@ def test_image_url_gate():
 
 def main():
     global _LIVE_UNTOUCHED
+    if not LIVE_RUN.is_dir():
+        print(f"SKIP: historical publish fixture {LIVE_RUN} is not present in this checkout")
+        return 0
     _live_paths = [ROOT / "editions" / "index.json",
                    ROOT / "app" / "assets" / "editions" / "index.json",
                    ROOT / "engine" / "runs" / "tracker.md",
