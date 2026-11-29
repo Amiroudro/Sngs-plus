@@ -54,7 +54,7 @@ def export_registry(db_path, registry_path=None, write=False, routes_path=None):
         missing = required - columns
         if missing:
             raise RuntimeError(
-                "database migration 003 is required; missing columns: "
+                "database migration 004 is required; missing columns: "
                 + ", ".join(sorted(missing))
             )
         rows = conn.execute("""
