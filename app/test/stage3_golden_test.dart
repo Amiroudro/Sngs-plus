@@ -37,6 +37,7 @@ Future<void> _pumpUntilHome(WidgetTester tester) async {
 
 void main() {
   setUpAll(() async {
+    await loadAppFonts();
     SharedPreferences.setMockInitialValues({});
     sharedState = AppState();
     await sharedState.init();
