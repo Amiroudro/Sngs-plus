@@ -3,8 +3,8 @@
 
 Dry-run by default. Use --write only after a human has reviewed the DB rows.
 Run from repository root or engine-v2/:
-  python engine-v2/sync_rights_registry.py --db database/sarangsho.db
-  python engine-v2/sync_rights_registry.py --db database/sarangsho.db --write
+  python engine-v2/sync_rights_registry.py --db database/nirjas.db
+  python engine-v2/sync_rights_registry.py --db database/nirjas.db --write
 """
 import argparse
 import json
