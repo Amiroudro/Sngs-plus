@@ -1,4 +1,4 @@
-# Sarangsho Plus — AI Guide
+# Nirjas — AI Guide
 
 **For an outside AI (ChatGPT, Claude, or any collaborator) handed this repo.**
 Read this first. It is the map: what the project is, where everything lives,
@@ -9,9 +9,9 @@ stale in places (it still says app 1.2.1 and that engine v2 is not live).
 
 ## 1. What this is
 
-Sarangsho Plus is a **Bengali-first daily newspaper + BCS/Bank exam-prep
+Nirjas is a **Bengali-first daily newspaper + BCS/Bank exam-prep
 platform** for job candidates in Bangladesh, built by the owner (Rudro)
-to compete with the Sarangsho app. It has three parts that live in this repo:
+to compete with the original app. It has three parts that live in this repo:
 
 - **`app/`** — the Flutter app (Android). Bengali-first: daily editions,
   story learning modules, vocabulary cards, MCQ quizzes, SRS revision,
@@ -26,7 +26,7 @@ to compete with the Sarangsho app. It has three parts that live in this repo:
 
 The **live editions feed** (what the app downloads, plus `app/version.json`
 and the app Releases) lives in a **separate public repo**,
-`Amiroudro/sarangsho-plus-editions`, served by GitHub Pages. It is **not**
+`Amiroudro/nirjas-editions`, served by GitHub Pages. It is **not**
 in this repo. Do not touch it from here — syncs to it go through the
 GitHub web UI as Amiroudro and are currently HELD (see §7).
 
@@ -41,11 +41,11 @@ and say so — do not sign up for anything.
 ## 2. Where things live
 
 ```
-Sngs-plus/
+nirjas/
 ├── README.md                    # Repo map (STALE in places — see note above)
 ├── docs/
 │   └── AI_GUIDE.md              # This file — the authoritative handover doc
-├── app/                         # Flutter app, package com.sarangsho.plus
+├── app/                         # Flutter app, package com.nirjas.app
 │   ├── lib/                     # main.dart, models.dart, data/, screens/,
 │   │                            # services/, state/, utils/, widgets/
 │   ├── test/                    # Dart tests + golden tests (PNG masters
@@ -75,7 +75,7 @@ Sngs-plus/
 │   └── state/sources.json       # Source state (not run data)
 ├── engine-v1/                   # FROZEN v1 engine + runbook + tracker
 ├── design-system/               # Design tokens + system spec (2.0)
-│   └── sarangsho-plus/MASTER.md, tokens.json (DTCG), RECONCILIATION.md
+│   └── nirjas/MASTER.md, tokens.json (DTCG), RECONCILIATION.md
 ├── renovation/                  # Renovation + v2-conversion tooling & specs
 │   ├── RENOVATION_SPEC.md, LEARNING_MODULE_MODEL_V2.md
 │   ├── CONVERSION_RULES_V2.md, convert_v1_to_v2.py, conversion-verify.py
@@ -160,7 +160,7 @@ verdict on each): `frontend/`, `backend/`, `database/schema.sql`
   (`AppColors`/`AppType`/`AppRadii`/`AppShadows`/`AppMotion`) and the
   hidden centralized shape system (`AppShapes` + `ShapeRole` — one
   token layer for every box/corner/button; no per-screen hardcoding).
-  Full spec: `design-system/sarangsho-plus/MASTER.md`, `tokens.json`.
+  Full spec: `design-system/nirjas/MASTER.md`, `tokens.json`.
   Light + dark must both be correct; check contrast (≥ 4.5:1 for text).
   **Taste and Hallmark design rules must never be mixed on one screen**
   — pick one visual direction per screen.
@@ -227,7 +227,7 @@ Edition 7). Say so in any run report.
   `auto-17/17 (Rudro's rule 2026-11-13)`. A v1 fallback does **not**
   advance the v2 proof count.
 - Full daily-run instructions: `engine-v2/CRON_INSTRUCTIONS_V2.md`.
-  The cron itself (`sarangsho-plus-daily-engine`, daily 08:00
+  The cron itself (`nirjas-daily-engine`, daily 08:00
   Asia/Dhaka) lives outside this repo — do not try to run or move it
   from here.
 
@@ -397,7 +397,7 @@ than it does. In particular:
    and why. Prefer a branch + PR for review; never merge your own PR,
    never force-push `main`. If a change touches the daily engine, say
    so explicitly — it affects the 08:00 run.
-9. **Do not touch the editions-feed repo** (`sarangsho-plus-editions`)
+9. **Do not touch the editions-feed repo** (`nirjas-editions`)
    from here, and do not run, move or duplicate the daily cron.
    Trading is paper-only and lives elsewhere; this repo has nothing
    to do with it.
