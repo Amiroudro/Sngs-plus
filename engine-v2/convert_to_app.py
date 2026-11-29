@@ -571,6 +571,7 @@ def build_story_fields(item, article, day_iso, items_by_id):
         "recall_cards": recall_bn,
         "keywords": [bn_sanitise(k) for k in keywords],
         "detail": bn_sanitise(clean(item.get("focus_paragraph", ""))) or bn_text,
+        "translation_status": "needs_review",
     }
     if not bn_story["one_liner"]:
         bn_story["one_liner"] = bn_sanitise(truncate_words(headline, 20))
@@ -668,6 +669,7 @@ def build_editorial_story(ed_item, day_iso, ca_id):
         "recall_cards": [],
         "keywords": [bn_sanitise(k) for k in keywords],
         "detail": bn_sanitise(summary_src) if summary_src else bn_sanitise(headline),
+        "translation_status": "needs_review",
     }
     return en_story, bn_story, notes
 
