@@ -52,6 +52,8 @@ from datetime import date as _date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+from run_state import atomic_write_bytes, atomic_write_json
+
 try:
     import learning_module
 except ImportError:  # imported from another cwd: engine-v2 dir is HERE
@@ -947,11 +949,7 @@ def load_json(path):
 
 
 def save_json(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-                    encoding="utf-8")
-    return path
+    return atomic_write_json(path, data)
 
 
 def pick_distractors(correct_text, pool, used=None):
@@ -1672,8 +1670,9 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False):
     save_json(staging_dir / f"index-{day_iso}.json", index)
     save_json(staging_dir / f"conversion-report-{day_iso}.json", report)
     md = render_report_md(report, data, stories_en, story_notes)
-    (staging_dir / f"conversion-report-{day_iso}.md").write_text(
-        md, encoding="utf-8")
+    atomic_write_bytes(
+        staging_dir / f"conversion-report-{day_iso}.md",
+        md.encode("utf-8"))
     log(f"wrote {staging_dir}/data-{day_iso}.json, bn-{day_iso}.json, "
         f"index-{day_iso}.json, conversion-report-{day_iso}.json/.md")
     failed = [c for c in checks if not c["ok"]]
