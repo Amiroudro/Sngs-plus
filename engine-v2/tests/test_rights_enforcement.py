@@ -225,6 +225,33 @@ class CollectorEnforcementTests(unittest.TestCase):
             self.assertFalse(common.robots_allowed(
                 "https://publisher.example/story"))
 
+    def test_robots_fetch_failure_is_reported_as_unknown(self):
+        common.ROBOTS_FETCH_FAILURES["publisher.example"] = "timeout"
+        try:
+            status, reason = common.robots_block_status(
+                "https://publisher.example/story")
+            self.assertEqual(status, "robots_unknown")
+            self.assertIn("timeout", reason)
+        finally:
+            common.ROBOTS_FETCH_FAILURES.pop("publisher.example", None)
+
+    def test_robots_disallow_is_reported_separately(self):
+        common.ROBOTS_FETCH_FAILURES.pop("publisher.example", None)
+        status, reason = common.robots_block_status(
+            "https://publisher.example/private/story")
+        self.assertEqual(status, "robots_denied")
+        self.assertIn("disallows", reason)
+
+    def test_checked_in_rights_ledger_has_explicit_operation_fields(self):
+        registry = rights_registry.load_registry()
+        self.assertEqual(len(registry["publishers"]), 55)
+        for record in registry["publishers"].values():
+            self.assertIsInstance(record.get("metadata_fields"), list)
+            self.assertIsInstance(record.get("page_metadata_fields"), list)
+            self.assertIsInstance(record.get("image_metadata_fields"), list)
+            self.assertIsInstance(record.get("automated_processing_uses"), list)
+
+
     def test_network_calls_are_centralised_in_shared_transport(self):
         import ast
         import os
