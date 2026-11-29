@@ -630,7 +630,7 @@
       "Priority": "Medium"
     },
     {
-      "Headword / phrase": "emissions",
+      "Headword / phrase": "emission",
       "IPA": "",
       "Bangla phonetic": "এমিশনস",
       "Part of speech / type": "Plural noun",
@@ -919,7 +919,7 @@
       "English explanation": "A report submitted every two years under the Paris Agreement framework.",
       "Usage / register": "Climate policy.",
       "Original example 1": "A Biennial Transparency Report provides climate information.",
-      "Original example 2": "The synthesis reviewed the first 137 reports.",
+      "Original example 2": "The transparency synthesis reviewed the first Biennial Transparency Report.",
       "Common collocations / grammar pattern": "submit a BTR; BTR synthesis report",
       "Source publication": "UNFCCC Secretariat",
       "Article headline": "COP31 highlights climate transparency reporting",
@@ -934,7 +934,7 @@
       "English explanation": "A country's climate action plan under the Paris Agreement.",
       "Usage / register": "Climate policy.",
       "Original example 1": "Each Party communicates its Nationally Determined Contribution.",
-      "Original example 2": "The report discusses progress against NDC targets.",
+      "Original example 2": "The report discusses progress against each country's Nationally Determined Contribution.",
       "Common collocations / grammar pattern": "implement an NDC; NDC target",
       "Source publication": "UNFCCC Secretariat",
       "Article headline": "COP31 highlights climate transparency reporting",
@@ -1327,34 +1327,39 @@
   ],
   "sources": [
     {
-      "publication": "Bangladesh Government Press / National Parliament",
-      "headline": "VAT amendment bill proposes 15-day VAT return deadline",
-      "date": "2026-11-16",
-      "url": "https://www.dpp.gov.bd/upload_file/gazettes/63464_74696.pdf"
+      "Source ID": "S01",
+      "Publication / organisation": "Bangladesh Government Press / National Parliament",
+      "Headline / report": "VAT amendment bill proposes 15-day VAT return deadline",
+      "Publication date": "2026-11-16",
+      "Direct URL": "https://www.dpp.gov.bd/upload_file/gazettes/63464_74696.pdf"
     },
     {
-      "publication": "Bangladesh Government Press / National Parliament Secretariat",
-      "headline": "Kishoreganj-3 seat declared vacant after MP resignation",
-      "date": "2026-11-17",
-      "url": "https://www.dpp.gov.bd/upload_file/gazettes/63465_99290.pdf"
+      "Source ID": "S02",
+      "Publication / organisation": "Bangladesh Government Press / National Parliament Secretariat",
+      "Headline / report": "Kishoreganj-3 seat declared vacant after MP resignation",
+      "Publication date": "2026-11-17",
+      "Direct URL": "https://www.dpp.gov.bd/upload_file/gazettes/63465_99290.pdf"
     },
     {
-      "publication": "Bangladesh Bank",
-      "headline": "Bangladesh Bank accepts Tk 6,500 crore in Treasury bills",
-      "date": "2026-11-16",
-      "url": "https://www.bb.org.bd/en/index.php/monetaryactivity/treasury"
+      "Source ID": "S03",
+      "Publication / organisation": "Bangladesh Bank",
+      "Headline / report": "Bangladesh Bank accepts Tk 6,500 crore in Treasury bills",
+      "Publication date": "2026-11-16",
+      "Direct URL": "https://www.bb.org.bd/en/index.php/monetaryactivity/treasury"
     },
     {
-      "publication": "UNFCCC Secretariat",
-      "headline": "COP31 highlights climate transparency reporting",
-      "date": "2026-11-17",
-      "url": "https://unfccc.int/cop31"
+      "Source ID": "S04",
+      "Publication / organisation": "UNFCCC Secretariat",
+      "Headline / report": "COP31 highlights climate transparency reporting",
+      "Publication date": "2026-11-17",
+      "Direct URL": "https://unfccc.int/cop31"
     },
     {
-      "publication": "International Cricket Council",
-      "headline": "South Africa 386/7 at Day 3 lunch snapshot against Bangladesh",
-      "date": "2026-11-17",
-      "url": "https://www.icc-cricket.com/fixtures-results?sf158609487=1"
+      "Source ID": "S05",
+      "Publication / organisation": "International Cricket Council",
+      "Headline / report": "South Africa 386/7 at Day 3 lunch snapshot against Bangladesh",
+      "Publication date": "2026-11-17",
+      "Direct URL": "https://www.icc-cricket.com/fixtures-results?sf158609487=1"
     }
   ],
   "approved_by": "User-authorised replacement; editorial content prepared by ChatGPT",
