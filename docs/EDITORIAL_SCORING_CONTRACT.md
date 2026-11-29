@@ -1,6 +1,6 @@
 # Editorial scoring contract: triage vs exam relevance
 
-The Engine v2 score and the Sarangsho Plus score measure different things.
+The Engine v2 score and the Nirjas score measure different things.
 They must remain separate fields. Do not multiply or relabel the engine's
 0–3 value as a 0–10 score.
 
