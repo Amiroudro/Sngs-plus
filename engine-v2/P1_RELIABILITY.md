@@ -1,0 +1,40 @@
+# P1 Reliability Layer
+
+This layer is independent of the publisher rights registry and human
+publication approval. A checkpoint never grants collection permission
+and never authorises publication.
+
+## Guarantees
+
+- JSON state and artifacts are written through same-directory temporary files,
+  flushed, fsynced, and atomically replaced.
+- A per-run exclusive lock prevents two workers from mutating one run at once.
+  A stale lock is intentionally not auto-deleted; an operator must verify that
+  its process is dead before removing it.
+- Stage checkpoints store a canonical input fingerprint and SHA-256 hashes for
+  every output. A stage is reusable only when status is complete, inputs match,
+  and all outputs still exist and match their hashes.
+- Run events are append-only JSON Lines with UTC timestamps and run IDs.
+- Source-health state is keyed by stable source ID and updated incrementally.
+  Missing/stale/blocked sources remain visible rather than being reset to healthy.
+- Export manifests sort paths and hash each artifact, so PDF/Markdown/JSON
+  outputs can be tied to one reproducible set of bytes.
+
+## Integration contract
+
+run_state.py exposes RunState, exclusive_run_lock, atomic_write_json,
+artifact_manifest, fingerprint, and sha256_file. Orchestrators should acquire
+the run lock before mutating a run directory, record each stage as
+running/complete/failed, and pass the complete set of stage outputs. Resume
+must call reusable() before skipping a stage; a missing or changed output
+forces recomputation. Never use a checkpoint to skip a rights decision or
+reuse a network response after its permission scope has changed.
+
+## Operational recovery
+
+1. Inspect run-state.json and the last lines of run-events.jsonl.
+2. Confirm no worker still owns run.lock; do not delete a live lock.
+3. Re-run with the same input fingerprint. Only verified completed stages
+   qualify for reuse.
+4. If an output hash differs, rerun that stage and all dependent stages.
+5. Human review and the existing publish gate remain mandatory.
