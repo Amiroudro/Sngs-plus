@@ -381,7 +381,7 @@ def parse_news_sitemap(text, default_source, found_via="rss"):
     for block in re.findall(r"<url>(.*?)</url>", text, re.S):
         link = common.strip_tracking(_grab(block, "loc"))
         title = _grab(block, "news:title")
-        pub = _grab(block, "news:publication_date") or _grab(block, "lastmod")
+        pub = _grab(block, "news:publication_date")
         if not title or not link:
             continue
         if any(p in link for p in SKIP_URL_PARTS):
@@ -420,9 +420,9 @@ def parse_plain_sitemap(text, default_source, found_via="sitemap",
         link = common.strip_tracking(_grab(block, "loc"))
         if not link:
             continue
-        pub = _grab(block, "lastmod")
-        if cutoff and pub:
-            dt = common.parse_pubdate(pub)
+        lastmod = _grab(block, "lastmod")
+        if cutoff and lastmod:
+            dt = common.parse_pubdate(lastmod)
             if dt and dt < cutoff:
                 continue
         if any(p in link for p in SKIP_URL_PARTS):
@@ -432,8 +432,8 @@ def parse_plain_sitemap(text, default_source, found_via="sitemap",
             continue
         items.append({"title": title, "url": link,
                       "source": source_from_url(link) or default_source,
-                      "section": "", "published": pub, "summary": "",
-                      "found_via": found_via, "title_source": "slug"})
+                      "section": "", "published": "", "last_modified": lastmod,
+                      "summary": "", "found_via": found_via, "title_source": "slug"})
     return items
 
 
@@ -510,6 +510,8 @@ def _fetch_route(url, name, report, method, state):
         reason = "discovery route is not approved"
     else:
         allowed, reason = rights_registry.metadata_decision(url)
+        if allowed and method == "section":
+            allowed, reason = rights_registry.page_metadata_decision(url)
     if not allowed:
         reason = f"blocked by rights registry: {reason}"
     elif not common.robots_allowed(url):
@@ -611,21 +613,27 @@ def collect_prothomalo_sitemap(report, state):
     return items
 
 
+def coverage_window(day):
+    """The app's 07:47-to-07:47 Dhaka window, with an exclusive end."""
+    dhaka = timezone(timedelta(hours=6))
+    end = datetime.fromisoformat(day).replace(hour=7, minute=47, tzinfo=dhaka)
+    return end - timedelta(days=1), end
+
+
 def _window_cutoff():
-    """Start of the 2-day collection window, from right now."""
-    return datetime.now(timezone.utc) - timedelta(days=2)
+    return coverage_window(common.today_dhaka())[0]
 
 
-def collect_tbs_sitemap(report, state):
+def collect_tbs_sitemap(report, state, *, cutoff=None):
     """TBS sitemap index -> its fresh children (plain sitemaps,
     titles from slugs). Only children whose <lastmod> is inside
-    the 2-day window are fetched."""
+    the coverage window or with unknown modification times are fetched."""
     name = "TBS sitemap index"
     text = _fetch_route(TBS_SITEMAP_INDEX, name, report, "sitemap-index",
                         state)
     if text is None:
         return []
-    cutoff = _window_cutoff()
+    cutoff = cutoff or _window_cutoff()
     children = []
     for block in re.findall(r"<sitemap>(.*?)</sitemap>", text, re.S):
         loc = _grab(block, "loc")
@@ -633,7 +641,7 @@ def collect_tbs_sitemap(report, state):
         if not loc:
             continue
         dt = common.parse_pubdate(mod) if mod else None
-        if dt and dt >= cutoff:
+        if not dt or dt >= cutoff:
             children.append(loc)
     report[name] = {"method": "sitemap-index",
                     "status": f"HTTP 200, {len(children)} fresh child "
@@ -668,16 +676,16 @@ def collect_dailystar_sitemap(report, state, day):
     if text is None:
         return []
     items = parse_plain_sitemap(text, "The Daily Star", "sitemap",
-                                cutoff=_window_cutoff())
+                                cutoff=coverage_window(day)[0])
     _report_items(name, report, "sitemap", items, state)
     return items
 
 
-def collect_dailystar_sections(report, state):
+def collect_dailystar_sections(report, state, *, cutoff=None):
     """Last-resort leg for the Daily Star: section front pages.
     Only links with a <time datetime="..."> inside the window are
     kept (same-day verifiable)."""
-    cutoff = _window_cutoff()
+    cutoff = cutoff or _window_cutoff()
     all_items = []
     for url, section in DAILY_STAR_SECTIONS:
         name = f"Daily Star section: {section}"
@@ -839,20 +847,17 @@ def pick_main(cluster):
 
 
 def dedupe_by_url(items):
-    """Collapse identical (tracking-stripped) URLs, keeping a direct
-    publisher URL over a Google News redirect for the same story."""
-    by_url, order = {}, []
-    for a in items:
-        url = common.strip_tracking(a["url"])
-        a["url"] = url
-        prev = by_url.get(url)
-        if prev is None:
-            by_url[url] = a
-            order.append(a)
-        elif _is_direct(url) and not _is_direct(prev["url"]):
-            by_url[url] = a
-            order[order.index(prev)] = a
-    return order
+    """Prefer a dated record for the same URL and preserve encounter order."""
+    by_url = {}
+    for article in items:
+        url = common.strip_tracking(article["url"])
+        article["url"] = url
+        previous = by_url.get(url)
+        if previous is None or (
+            publication_instant(article) is not None and publication_instant(previous) is None
+        ):
+            by_url[url] = article
+    return list(by_url.values())
 
 
 # ---------------------------------------------------------------- bodies
@@ -1152,7 +1157,30 @@ def read_paste_file(day, path=None):
     return articles, True
 
 
-def collect(day, bodies=False, keep_ids=None):
+def publication_instant(article):
+    raw = (article.get("published") or "").strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        return None
+    return common.parse_pubdate(raw)
+
+
+def split_coverage(items, start, end):
+    in_window, unknown = [], []
+    before = after = 0
+    for article in items:
+        pub = publication_instant(article)
+        if pub is None:
+            unknown.append(article)
+        elif pub < start:
+            before += 1
+        elif pub >= end:
+            after += 1
+        else:
+            in_window.append(article)
+    return in_window, unknown, before, after
+
+
+def collect(day, bodies=False, keep_ids=None, *, persist_state=True):
     """Run all routes for `day` (YYYY-MM-DD). Returns
     (articles, report, clusters, meta) where articles is every
     collected item (ids a001... in collection order), clusters
@@ -1160,20 +1188,22 @@ def collect(day, bodies=False, keep_ids=None):
     carries counts. Step 3 decides only cluster mains. Bodies are
     fetched only when bodies=True AND a keep_ids set is given;
     --bodies alone does nothing."""
+    start, end = coverage_window(day)
     state = load_state()
     report, all_items = {}, []
     for fn in (collect_bing, collect_googlenews, collect_prothomalo,
                collect_prothomalo_sitemap, collect_editorial_bing,
-               collect_tbs_sitemap, collect_jugantor,
+               collect_jugantor,
                collect_prothomalo_bn, collect_prothomalo_bn_sitemap,
                collect_bdnews24_sitemap):
         all_items.extend(fn(report, state))
+    all_items.extend(collect_tbs_sitemap(report, state, cutoff=start))
     ds_items = collect_dailystar_sitemap(report, state, day)
     all_items.extend(ds_items)
-    if not ds_items:
-        # Sitemap leg came back empty (usually a truncated fetch) —
-        # fall back to the section-page leg, the last resort.
-        all_items.extend(collect_dailystar_sections(report, state))
+    if not any(item.get("published") for item in ds_items):
+        # A plain sitemap has modification times. Try the section pages
+        # for dated article records.
+        all_items.extend(collect_dailystar_sections(report, state, cutoff=start))
     # Paste (optional extra, same file/format/deadline as v1):
     # engine/paste/paste-<day>.md, merged before dedup so a pasted
     # article competes normally for cluster main.
@@ -1189,22 +1219,15 @@ def collect(day, bodies=False, keep_ids=None):
                                        if paste_articles else None),
                        "last_success": (datetime.now(timezone.utc).isoformat()
                                         if paste_found else None)}
-    save_state(state)
+    if persist_state:
+        save_state(state)
     for name, url, why in DROPPED:
         report[f"DROPPED: {name}"] = {"method": "dropped", "status": why,
                                       "items": 0, "fresh": False,
                                       "latest_item": None, "last_success": None}
     permitted_items, rights_blocked = rights_registry.filter_metadata_items(all_items)
     uniq = dedupe_by_url(permitted_items)
-    cutoff = (datetime.fromisoformat(day) - timedelta(days=2)).replace(
-        tzinfo=timezone.utc)
-    kept, dropped_stale = [], 0
-    for a in uniq:
-        pub = common.parse_pubdate(a.get("published") or "")
-        if pub and pub < cutoff:
-            dropped_stale += 1
-            continue
-        kept.append(a)
+    kept, unknown_items, dropped_stale, after_window = split_coverage(uniq, start, end)
     # Ids in collection order, before clustering, so cluster member
     # ids are stable and auditable.
     for i, a in enumerate(kept, 1):
@@ -1246,6 +1269,12 @@ def collect(day, bodies=False, keep_ids=None):
     title_resolved, title_failed, title_secs = resolve_slug_titles(
         articles, clusters)
     meta = {"dropped_stale": dropped_stale,
+            "after_window": after_window, "publication_time_unknown": len(unknown_items),
+            "undated_candidates": [
+                {key: item.get(key, "") for key in ("title", "url", "source", "last_modified")}
+                for item in unknown_items
+            ],
+            "window_start": start.isoformat(), "window_end": end.isoformat(),
             "paste_file_found": paste_found,
             "paste_count": len(paste_articles),
             "raw_items": len(all_items), "unique_items": len(uniq),
@@ -1357,7 +1386,7 @@ def main():
         print("[step1] --bodies given without --keep-ids: bodies are "
               "fetched ONLY for Step-3-kept articles, so nothing to do.")
     articles, report, clusters, meta = collect(
-        day, bodies=args.bodies, keep_ids=keep_ids)
+        day, bodies=args.bodies, keep_ids=keep_ids, persist_state=not args.check)
     print_report(report)
     print(f"[step1] raw items: {meta['raw_items']}, after URL dedup: "
           f"{meta['unique_items']}, dropped stale: {meta['dropped_stale']}, "

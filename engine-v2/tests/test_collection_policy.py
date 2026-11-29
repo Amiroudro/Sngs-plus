@@ -6,7 +6,7 @@ from pathlib import Path
 ENGINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ENGINE))
 
-from step1_collect import parse_plain_sitemap  # noqa: E402
+from step1_collect import coverage_window, dedupe_by_url, parse_plain_sitemap, split_coverage  # noqa: E402
 
 
 class CollectionPolicyTests(unittest.TestCase):
@@ -29,6 +29,23 @@ class CollectionPolicyTests(unittest.TestCase):
         self.assertTrue(any("/lifestyle/" in url for url in urls))
         self.assertFalse(any("/videos/" in url for url in urls))
         self.assertFalse(any("/author/" in url for url in urls))
+
+    def test_coverage_uses_dhaka_boundaries_and_preserves_unknowns(self):
+        start, end = coverage_window("2026-11-29")
+        candidates = [
+            {"url": "https://example.org/start", "published": "2026-11-28T01:47:00Z"},
+            {"url": "https://example.org/end", "published": end.isoformat()},
+            {"url": "https://example.org/old", "published": "2026-11-28T07:46:59+06:00"},
+            {"url": "https://example.org/date-only", "published": "2026-11-29"},
+            {"url": "https://example.org/modified", "last_modified": end.isoformat()},
+        ]
+        inside, unknown, before, after = split_coverage(candidates, start, end)
+        self.assertEqual(inside, candidates[:1])
+        self.assertEqual(unknown, candidates[-2:])
+        self.assertEqual((before, after), (1, 1))
+        self.assertEqual(dedupe_by_url([
+            {"url": candidates[0]["url"], "published": ""}, candidates[0],
+        ]), candidates[:1])
 
 
 if __name__ == "__main__":

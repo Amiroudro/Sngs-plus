@@ -401,9 +401,10 @@ def main():
         check("parse_plain_sitemap source from the URL domain",
               plain[0]["source"] == "The Business Standard",
               plain[0]["source"])
-        check("parse_plain_sitemap keeps lastmod as published",
-              plain[0]["published"] == "2026-11-14T10:00:00+06:00",
-              plain[0]["published"])
+        check("parse_plain_sitemap retains modification time separately",
+              not plain[0]["published"] and
+              plain[0]["last_modified"] == "2026-11-14T10:00:00+06:00",
+              str(plain[0]))
     section_html = """<div class="card"><a href="/news/bangladesh/news/eatery-vandalised-over-seating-row-4323221" aria-label="Eatery vandalised over seating row"></a><div class="card-info"><time class="rsi-ago" datetime="2026-11-14T00:00:00+06:00">2 HOUR(s)</time></div></div>
 <div class="card"><a href="/news/bangladesh/news/undated-story-1"></a><div></div></div>
 <div class="card"><a href="/news/bangladesh/news/old-story-2" aria-label="Old story"></a><div><time datetime="2026-11-01T00:00:00+06:00"></time></div></div>"""
