@@ -72,7 +72,8 @@ EDITIONS_DIR = ROOT / "editions"
 RUNS_DIR = HERE / "runs"
 PUBLISH_SCRIPT = HERE / "publish_v2.py"
 sys.path.insert(0, str(HERE))
-from run_state import RunState, exclusive_run_lock
+from run_state import (RunState, artifact_manifest, atomic_write_json,
+                       exclusive_run_lock)
 CONVERT_SCRIPT = HERE / "convert_to_app.py"
 EXPORT_SCRIPT = HERE / "export_app_format.py"
 
@@ -164,6 +165,25 @@ def publish_argv(date, run_dir):
                  "--date", date, "--run-dir", str(run_dir)], "")
     return [sys.executable, str(PUBLISH_SCRIPT), "--publish",
             "--date", date], ""
+
+
+def write_edition_manifest(run_dir, date):
+    """Checksum every edition output, including staged JSON, Markdown, XLSX and PDF."""
+    run_dir = Path(run_dir)
+    manifest_path = run_dir / f"artifact-manifest-{date}.json"
+    excluded = {
+        "run-state.json", "run-events.jsonl", ".run.lock",
+        f"artifact-manifest-{date}.json",
+        f"review-v2-{date}.json", f"approval-{date}.json",
+    }
+    files = sorted(
+        path for path in run_dir.rglob("*")
+        if path.is_file() and path.name not in excluded
+        and not path.name.endswith(".tmp")
+    )
+    manifest = artifact_manifest(files, base_dir=run_dir)
+    atomic_write_json(manifest_path, manifest)
+    return manifest_path, manifest
 
 
 def read_gate_review(run_dir, date):
@@ -521,6 +541,15 @@ def _main_unlocked(argv=None):
     if not args.reuse_run:
         run_state.record_stage("export", "complete", inputs={"date": date})
     run_state.record_stage("gate", "running", inputs={"date": date})
+    manifest_path, edition_manifest = write_edition_manifest(run_dir, date)
+    run_state.record_stage(
+        "edition_manifest", "complete", inputs={"date": date},
+        outputs=[manifest_path],
+        metrics={"artifact_count": len(edition_manifest["artifacts"]),
+                 "manifest_fingerprint": edition_manifest["manifest_fingerprint"]})
+    print(f"[daily] edition manifest: {manifest_path} "
+          f"({edition_manifest['manifest_fingerprint']})")
+
     # ---- Step 5: gate (never overridden, never hand-fixed) ----------
     gate_ok, review, gate_error = run_gate(date, run_dir)
     if gate_error:
