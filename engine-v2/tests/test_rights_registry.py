@@ -22,9 +22,11 @@ def registry():
                 "metadata_status": "approved",
                 "metadata_scope": "headline, canonical URL and publication date",
                 "metadata_evidence": "https://example.com/terms",
+                "metadata_fields": [],
                 "page_metadata_status": "pending",
                 "page_metadata_scope": "",
                 "page_metadata_evidence": "",
+                "page_metadata_fields": [],
                 "body_status": "not_permitted",
                 "body_scope": "",
                 "body_evidence": "",
@@ -32,6 +34,7 @@ def registry():
                 "automated_processing_status": "pending",
                 "automated_processing_scope": "",
                 "automated_processing_evidence": "",
+                "automated_processing_uses": [],
                 "reviewed_at": date.today().isoformat(),
                 "review_due_at": (date.today() + timedelta(days=30)).isoformat()
             }
@@ -54,7 +57,9 @@ def main():
     reg["publishers"]["example.com"].update({
         "automated_processing_status": "approved",
         "automated_processing_scope": "automated classification, extraction and study summaries",
-        "automated_processing_evidence": "written permission AP-001"
+        "automated_processing_evidence": "written permission AP-001",
+        "automated_processing_uses": ["metadata_collection"],
+        "metadata_fields": ["title", "published_at"]
     })
     assert rr.metadata_decision(url, reg)[0] is True
     assert rr.body_decision(url, reg)[0] is False
@@ -67,7 +72,9 @@ def main():
     reg["publishers"]["example.com"].update({
         "page_metadata_status": "approved",
         "page_metadata_scope": "canonical headline and publish date",
-        "page_metadata_evidence": "https://example.com/terms"
+        "page_metadata_evidence": "https://example.com/terms",
+        "page_metadata_fields": ["title"],
+        "automated_processing_uses": ["metadata_collection", "page_metadata_extraction"]
     })
     assert rr.page_metadata_decision(url, reg)[0] is True
     print("PASS: page metadata requires its own evidence")
@@ -75,7 +82,8 @@ def main():
     reg["publishers"]["example.com"].update({
         "body_status": "licensed",
         "body_scope": "fetch, analyse and display up to 400 words with attribution",
-        "body_evidence": "written licence agreement LIC-001"
+        "body_evidence": "written licence agreement LIC-001",
+        "automated_processing_uses": ["metadata_collection", "page_metadata_extraction", "body_extraction"]
     })
     assert rr.body_decision(url, reg)[0] is True
     print("PASS: body access requires licensed status, scope and evidence")
@@ -94,7 +102,9 @@ def main():
     filter_reg["publishers"]["example.com"].update({
         "automated_processing_status": "approved",
         "automated_processing_scope": "automated classification and study summaries",
-        "automated_processing_evidence": "written permission AP-002"
+        "automated_processing_evidence": "written permission AP-002",
+        "automated_processing_uses": ["metadata_collection"],
+        "metadata_fields": ["title", "published_at"]
     })
     permitted, blocked = rr.filter_metadata_items([
         {"url": url, "title": "Permitted", "summary": "RSS article excerpt"},
