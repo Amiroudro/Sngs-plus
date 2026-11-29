@@ -1,4 +1,4 @@
-# Sarangsho Plus content standard
+# Nirjas content standard
 
 **Purpose:** Turn accessible journalism into reliable, bilingual knowledge for readers and competitive-exam candidates. This is the editorial contract for every generated article, event brief, fact, vocabulary item and question.
 
