@@ -78,3 +78,33 @@ AND NOT EXISTS (
 BEGIN
   SELECT RAISE(ABORT, 'article-page fetch needs explicit page metadata and extraction grants');
 END;
+
+-- A newly inserted review that omits a machine-readable grant must revoke an
+-- already enabled source immediately, not merely rely on the next Engine run.
+DROP TRIGGER IF EXISTS trg_rights_review_disables_invalid_source;
+CREATE TRIGGER trg_rights_review_disables_invalid_source
+AFTER INSERT ON source_rights_reviews
+WHEN EXISTS (
+  SELECT 1 FROM sources s
+  WHERE s.id = NEW.source_id AND s.enabled = 1
+    AND (
+      NEW.rights_status = 'disabled'
+      OR NEW.metadata_status <> 'approved'
+      OR NOT EXISTS (SELECT 1 FROM json_each(NEW.metadata_fields_json) WHERE value = 'title')
+      OR NOT EXISTS (SELECT 1 FROM json_each(NEW.metadata_fields_json) WHERE value = 'published_at')
+      OR NEW.automated_processing_status <> 'approved'
+      OR NOT EXISTS (SELECT 1 FROM json_each(NEW.automated_processing_uses_json) WHERE value = 'metadata_collection')
+      OR (s.article_page_fetch_enabled = 1 AND (
+        NEW.page_metadata_status <> 'approved'
+        OR NOT EXISTS (SELECT 1 FROM json_each(NEW.page_metadata_fields_json) WHERE value = 'title')
+        OR NOT EXISTS (SELECT 1 FROM json_each(NEW.automated_processing_uses_json) WHERE value = 'page_metadata_extraction')
+      ))
+      OR (s.collection_mode = 'article_body' AND (
+        NEW.rights_status <> 'licensed'
+        OR NOT EXISTS (SELECT 1 FROM json_each(NEW.automated_processing_uses_json) WHERE value = 'body_extraction')
+      ))
+    )
+)
+BEGIN
+  UPDATE sources SET enabled = 0 WHERE id = NEW.source_id;
+END;
