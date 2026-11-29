@@ -35,3 +35,5 @@ jobs:
         run: python -m unittest discover -s engine-v2/tests -p "test_rights_enforcement.py" -v
       - name: Run P1 reliability tests
         run: python -m unittest discover -s engine-v2/tests -p "test_run_state.py" -v
+      - name: Run complete Engine v2 unit-test suite
+        run: python -m unittest discover -s engine-v2/tests -v
