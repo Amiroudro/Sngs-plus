@@ -4,18 +4,18 @@ Updated: 2026-11-16
 
 ## Current architecture
 
-- Application source: private repository `Amiroudro/Sngs-plus`.
-- Edition archive: public repository `Amiroudro/sarangsho-plus-editions`.
+- Application source: private repository `Amiroudro/nirjas`.
+- Edition archive: public repository `Amiroudro/nirjas-editions`.
 - Scheduled edition import: GitHub Actions at 08:00 and 18:00 Asia/Dhaka.
 - Static frontend: Astro, built from `frontend/`.
 - Static edition mode: the Today page reads the published edition index and JSON files from the deployed site's `/editions/` directory. Bangla mode requires a matching Bangla overlay and does not substitute English summaries or learning text.
-- Intended public Pages target: `Amiroudro/sarangsho-plus-editions`, `gh-pages` branch.
+- Intended public Pages target: `Amiroudro/nirjas-editions`, `gh-pages` branch.
 
 ## Deployment workflow
 
 `.github/workflows/deploy-pages.yml` builds the Astro site whenever frontend code or synced edition data changes. It copies only the built static site and public edition JSON files to the Pages branch of the public edition repository. It does not publish the private source tree.
 
-The workflow requires a repository Actions secret named `PAGES_DEPLOY_TOKEN`. The token must be a fine-grained personal access token restricted to `Amiroudro/sarangsho-plus-editions` with Contents: Read and write. The target repository's Pages settings must be configured to deploy from the `gh-pages` branch (root).
+The workflow requires a repository Actions secret named `PAGES_DEPLOY_TOKEN`. The token must be a fine-grained personal access token restricted to `Amiroudro/nirjas-editions` with Contents: Read and write. The target repository's Pages settings must be configured to deploy from the `gh-pages` branch (root).
 
 ## What is and is not live
 
@@ -29,4 +29,4 @@ The workflow requires a repository Actions secret named `PAGES_DEPLOY_TOKEN`. Th
 1. Create a fine-grained token for the public edition repository with Contents read/write only.
 2. Add it to the private app repository as Actions secret `PAGES_DEPLOY_TOKEN`.
 3. In the public edition repository, open Settings → Pages and select Deploy from a branch → `gh-pages` → `/(root)`.
-4. Run the `Build and deploy Sarangsho Plus to GitHub Pages` workflow.
+4. Run the `Build and deploy Nirjas to GitHub Pages` workflow.
