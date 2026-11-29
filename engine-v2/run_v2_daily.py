@@ -71,7 +71,7 @@ EDITIONS_DIR = ROOT / "editions"
 RUNS_DIR = HERE / "runs"
 PUBLISH_SCRIPT = HERE / "publish_v2.py"
 sys.path.insert(0, str(HERE))
-from run_state import RunState
+from run_state import RunState, exclusive_run_lock
 CONVERT_SCRIPT = HERE / "convert_to_app.py"
 EXPORT_SCRIPT = HERE / "export_app_format.py"
 
@@ -351,7 +351,7 @@ def try_publish(date, run_dir):
     return True, why
 
 
-def main(argv=None):
+def _main_unlocked(argv=None):
     ap = argparse.ArgumentParser(
         description="Sarangsho Plus engine v2 daily orchestrator "
                     "(stops at the human gate; never auto-publishes)")
@@ -590,6 +590,30 @@ def main(argv=None):
                              "the live index; record the tracker.db row "
                              "by hand until db.py gains a v2 path"])
     return 0
+
+
+def main(argv=None):
+    """Serialize all writes to a daily run directory."""
+    import sys as _sys
+    actual = list(_sys.argv[1:] if argv is None else argv)
+    if "--help" in actual or "-h" in actual:
+        return _main_unlocked(actual)
+    probe = argparse.ArgumentParser(add_help=False)
+    probe.add_argument("--date", default=None)
+    probe.add_argument("--reuse-run", default=None)
+    probe.add_argument("--run-dir", default=None)
+    known, _unknown = probe.parse_known_args(actual)
+    date = known.reuse_run or known.date or today_dhaka()
+    if not DATE_RE.match(date):
+        return _main_unlocked(actual)
+    run_dir = (Path(known.run_dir) if known.run_dir and known.reuse_run
+               else RUNS_DIR / date)
+    try:
+        with exclusive_run_lock(run_dir / ".run.lock"):
+            return _main_unlocked(actual)
+    except RuntimeError as exc:
+        print(f"[daily] {exc}")
+        return 2
 
 
 if __name__ == "__main__":
