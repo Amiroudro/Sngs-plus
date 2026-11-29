@@ -54,6 +54,8 @@ import urllib.parse
 from datetime import date as _date, datetime, timedelta
 from pathlib import Path
 
+from run_state import atomic_write_bytes, atomic_write_json
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 EDITIONS_DIR = ROOT / "editions"
@@ -90,11 +92,7 @@ def load_json(path):
 
 
 def save_json(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-                    encoding="utf-8")
-    return path
+    return atomic_write_json(path, data)
 
 
 def clean(text):
@@ -1251,7 +1249,7 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
             lines[i] = (f"**Correct consecutive editions so far: "
                         f"{new_count} / 7.**")
             break
-    tracker_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_bytes(tracker_md, ("\n".join(lines) + "\n").encode("utf-8"))
     log(f"appended tracker.md row #{n_table + 1} (Published); v2 "
         f"correct-consecutive count now {new_count} / 7")
 
