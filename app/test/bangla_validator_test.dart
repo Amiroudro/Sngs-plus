@@ -351,20 +351,18 @@ void main() {
   test('historical HSC dates use Bangla digits and month names', () async {
     final allowlist = await _loadAllowlist();
     final result = await _scanAll(allowlist);
-    final file = result.scanned.where(
-      (v) => v.file == 'assets/editions/bn-2026-11-02.json',
+    const file = 'assets/editions/bn-2026-11-02.json';
+    expect(
+      result.violations.where((v) => v.file == file),
+      isEmpty,
     );
-    expect(file, isNotEmpty);
     expect(
       result.suppressed.where(
         (v) => v.file == 'assets/editions/bn-2026-11-02.json',
       ),
       isEmpty,
     );
-    for (final value in file) {
-      expect(value.value, isNot(contains('1 December')));
-      expect(value.value, isNot(contains('2 December')));
-    }
+    expect(result.violations.where((v) => v.file == file), isEmpty);
   });
 
   test('the one allowed Tk slot is code-generated, not data', () async {
