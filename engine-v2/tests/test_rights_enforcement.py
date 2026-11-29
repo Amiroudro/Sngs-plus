@@ -158,6 +158,70 @@ class CollectorEnforcementTests(unittest.TestCase):
     def test_invalid_robots_url_is_denied(self):
         self.assertFalse(common.robots_allowed("file:///etc/passwd"))
 
+    def test_robots_disallow_rule_is_enforced(self):
+        with patch.object(common, "_robots_rules_for_host",
+                          return_value=[(False, "/private")]):
+            self.assertFalse(common.robots_allowed(
+                "https://publisher.example/private/story"))
+
+    def test_robots_timeout_or_fetch_failure_is_denied(self):
+        with patch.object(common, "_robots_rules_for_host", return_value=None):
+            self.assertFalse(common.robots_allowed(
+                "https://publisher.example/story"))
+
+    def test_network_calls_are_centralised_in_shared_transport(self):
+        import ast
+        import os
+        violations = []
+        for root, _, files in os.walk(ENGINE):
+            for filename in files:
+                if not filename.endswith(".py") or filename in (
+                        "common.py", "test_rights_enforcement.py"):
+                    continue
+                path = Path(root) / filename
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if not isinstance(node, ast.Call):
+                        continue
+                    func = node.func
+                    if isinstance(func, ast.Attribute):
+                        chain = []
+                        current = func
+                        while isinstance(current, ast.Attribute):
+                            chain.append(current.attr)
+                            current = current.value
+                        if isinstance(current, ast.Name):
+                            chain.append(current.id)
+                        dotted = ".".join(reversed(chain))
+                        if dotted in {
+                            "urllib.request.urlopen", "requests.get",
+                            "requests.post", "httpx.get", "httpx.post",
+                            "socket.create_connection"
+                        }:
+                            violations.append(f"{path}:{node.lineno}:{dotted}")
+        self.assertEqual(violations, [])
+
+    def test_collector_network_entrypoints_have_policy_guards(self):
+        import ast
+        path = ENGINE / "step1_collect.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        expected = {
+            "_fetch_route": ("metadata_decision", "discovery_host_allowed", "robots_allowed"),
+            "fetch_bodies_for_kept": ("body_decision", "robots_allowed"),
+            "_resolve_one_page": ("page_metadata_decision", "image_metadata_decision",
+                                  "robots_allowed"),
+        }
+        found = {}
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in expected:
+                found[node.name] = ast.get_source_segment(
+                    path.read_text(encoding="utf-8"), node) or ""
+        self.assertEqual(set(found), set(expected))
+        for function, guards in expected.items():
+            for guard in guards:
+                self.assertIn(guard, found[function],
+                              f"{function} missing {guard} policy guard")
+
 
 
 class SafeTransportTests(unittest.TestCase):
@@ -217,6 +281,28 @@ class SafeTransportTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):
                 common._SafeRedirectHandler().redirect_request(
                     request, None, 302, "Found", {}, "https://attacker.example/")
+
+    def test_paywall_redirect_is_blocked(self):
+        import urllib.error
+        import urllib.request
+        from unittest.mock import patch
+        request = urllib.request.Request("https://publisher.example/story")
+        with patch.object(common, "validate_public_http_url"):
+            with self.assertRaises(urllib.error.HTTPError):
+                common._SafeRedirectHandler().redirect_request(
+                    request, None, 302, "Found", {}, "https://publisher.example/subscribe")
+
+    def test_challenge_redirect_is_blocked(self):
+        import urllib.error
+        import urllib.request
+        from unittest.mock import patch
+        request = urllib.request.Request("https://publisher.example/story")
+        with patch.object(common, "validate_public_http_url"):
+            with self.assertRaises(urllib.error.HTTPError):
+                common._SafeRedirectHandler().redirect_request(
+                    request, None, 302, "Found", {},
+                    "https://publisher.example/cdn-cgi/challenge-platform/")
+
 
     def test_https_downgrade_redirect_is_blocked(self):
         import urllib.error
