@@ -121,11 +121,11 @@ invented — each phrase occurs in real newspaper text on at least two days.
 ## Apply (backs the bank up first)
 
 ```bash
-cp /home/hatch/workspace/sarangsho-plus/engine-v2/rules/vocab_bank.json /home/hatch/workspace/sarangsho-plus/engine-v2/rules/vocab_bank.json.bak-2026-11-29
+cp /home/hatch/workspace/nirjas/engine-v2/rules/vocab_bank.json /home/hatch/workspace/nirjas/engine-v2/rules/vocab_bank.json.bak-2026-11-29
 python3 - <<'EOF'
 import json
-bank_path = "/home/hatch/workspace/sarangsho-plus/engine-v2/rules/vocab_bank.json"
-draft_path = "/home/hatch/workspace/sarangsho-plus/engine-v2/rules/phrase-bank-additions-2026-11-29-DRAFT.json"
+bank_path = "/home/hatch/workspace/nirjas/engine-v2/rules/vocab_bank.json"
+draft_path = "/home/hatch/workspace/nirjas/engine-v2/rules/phrase-bank-additions-2026-11-29-DRAFT.json"
 bank = json.load(open(bank_path))
 add = json.load(open(draft_path))
 have = {p["p"].lower() for p in bank["phrases"]}
