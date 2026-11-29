@@ -20,15 +20,25 @@ def approved_record():
         "metadata_status": "approved",
         "metadata_scope": "headline and publication date only",
         "metadata_evidence": "written permission reference TEST-001",
+        "metadata_fields": ["title", "published_at"],
         "page_metadata_status": "approved",
         "page_metadata_scope": "headline metadata only",
         "page_metadata_evidence": "written permission reference TEST-001",
+        "page_metadata_fields": ["title"],
+        "image_metadata_status": "approved",
+        "image_metadata_scope": "og:image URL metadata only",
+        "image_metadata_evidence": "written permission reference TEST-004",
+        "image_metadata_fields": ["og:image"],
         "body_status": "licensed",
         "body_scope": "full-text processing",
         "body_evidence": "written licence reference TEST-002",
         "automated_processing_status": "approved",
         "automated_processing_scope": "automated indexing and summarisation",
         "automated_processing_evidence": "written permission reference TEST-003",
+        "automated_processing_uses": [
+            "metadata_collection", "page_metadata_extraction",
+            "body_extraction", "image_metadata_extraction"
+        ],
         "reviewed_at": "2026-01-01",
         "review_due_at": "2099-01-01",
         "expires_at": "2099-01-01",
@@ -57,6 +67,33 @@ class RightsRegistryTests(unittest.TestCase):
     def test_expired_review_denied(self):
         self.registry["publishers"]["publisher.example"]["review_due_at"] = "2000-01-01"
         self.assertFalse(rights_registry.metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_metadata_scope_must_explicitly_include_required_fields(self):
+        self.registry["publishers"]["publisher.example"]["metadata_fields"] = ["title"]
+        self.assertFalse(rights_registry.metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_page_metadata_scope_must_explicitly_include_title(self):
+        self.registry["publishers"]["publisher.example"]["page_metadata_fields"] = ["og:image"]
+        self.assertFalse(rights_registry.page_metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_image_metadata_requires_its_own_permission(self):
+        self.registry["publishers"]["publisher.example"]["image_metadata_status"] = "pending"
+        self.assertFalse(rights_registry.image_metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_image_metadata_requires_explicit_processing_use(self):
+        self.registry["publishers"]["publisher.example"]["automated_processing_uses"].remove(
+            "image_metadata_extraction")
+        self.assertFalse(rights_registry.image_metadata_decision(
+            "https://publisher.example/story", self.registry)[0])
+
+    def test_body_extraction_requires_explicit_processing_use(self):
+        self.registry["publishers"]["publisher.example"]["automated_processing_uses"].remove(
+            "body_extraction")
+        self.assertFalse(rights_registry.body_decision(
             "https://publisher.example/story", self.registry)[0])
 
     def test_body_requires_separate_licence(self):
