@@ -6,7 +6,7 @@ and never authorises publication.
 
 ## Guarantees
 
-- JSON state and artifacts are written through same-directory temporary files,
+- Run state and pipeline JSON artifacts are written through same-directory temporary files,
   flushed, fsynced, and atomically replaced.
 - A per-run exclusive lock prevents two workers from mutating one run at once.
   A stale lock is intentionally not auto-deleted; an operator must verify that
@@ -25,12 +25,14 @@ and never authorises publication.
 The daily orchestrator now takes an exclusive per-run lock and exposes `--resume`. The v2 pipeline resumes Step 1 only when the collection checkpoint's output hashes match and its date, collector code, shared transport code, and rights-ledger fingerprints still match. Otherwise it performs a fresh collection. Source-route outcomes are copied into persistent source-health state. The pipeline persists completion telemetry for prefilter, decisions, Step 5, page build, questions, SRS, vocabulary and final edition build. The run also writes a deterministic artifact manifest. A lock collision exits before mutating the run. The record distinguishes completion at the human-review gate from an approved publication.
 
 run_state.py exposes RunState, exclusive_run_lock, atomic_write_json,
-artifact_manifest, fingerprint, and sha256_file. Orchestrators should acquire
-the run lock before mutating a run directory, record each stage as
-running/complete/failed, and pass the complete set of stage outputs. Resume
-must call reusable() before skipping a stage; a missing or changed output
-forces recomputation. Never use a checkpoint to skip a rights decision or
-reuse a network response after its permission scope has changed.
+artifact_manifest, fingerprint, and sha256_file. Only Step 1 is currently
+resumable automatically. Steps 2-10 are rebuilt on resume and their completion
+states are recorded for diagnosis; they are not independently skipped. A
+missing or changed Step 1 output, changed collector/transport code, or changed
+rights ledger forces collection again. The body-fetch stage is always rebuilt,
+so body rights and robots decisions are reevaluated. Never use a checkpoint
+to skip a rights decision or reuse a network response after its permission
+scope has changed.
 
 ## Operational recovery
 
