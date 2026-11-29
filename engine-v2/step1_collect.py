@@ -526,8 +526,9 @@ def _fetch_route(url, name, report, method, state):
     except Exception:
         robots_ok = False
     if not robots_ok:
-        report[name] = {"method": method,
-                        "status": "blocked by robots.txt or policy unavailable",
+        robots_status, robots_reason = common.robots_block_status(url)
+        report[name] = {"method": method, "status": robots_status,
+                        "reason": robots_reason,
                         "items": 0, "fresh": False, "latest_item": None,
                         "last_success": state.get(name, {}).get("last_success")}
         return None
@@ -896,8 +897,9 @@ def fetch_bodies_for_kept(articles):
         except Exception:
             robots_ok = False
         if not robots_ok:
+            robots_status, robots_reason = common.robots_block_status(a["url"])
             a["body_text"] = ""
-            a["body_error"] = "robots.txt disallows or policy unavailable"
+            a["body_error"] = f"{robots_status}: {robots_reason}"
             continue
         tried += 1
         body = ""
