@@ -29,7 +29,7 @@ jobs:
       - name: Checkout public editions source
         uses: actions/checkout@v4
         with:
-          repository: Amiroudro/sarangsho-plus-editions
+          repository: Amiroudro/nirjas-editions
           ref: main
           path: source-editions
 
