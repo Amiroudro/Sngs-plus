@@ -8,15 +8,15 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14243f" />
-    <meta name="description" content="Read the latest Bangla-first Sarangsho Plus news and exam-learning edition." />
-    <title>Today's briefing | Sarangsho Plus</title>
+    <meta name="description" content="Read the latest Bangla-first Nirjas news and exam-learning edition." />
+    <title>Today's briefing | Nirjas</title>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="topbar">
-      <a class="brand" href={BASE_URL} aria-label="Sarangsho Plus home">
-        <span class="brand-mark">S+</span>
-        <span class="brand-name">SARANGSHO <b>PLUS</b></span>
+      <a class="brand" href={BASE_URL} aria-label="Nirjas home">
+        <span class="brand-mark">N</span>
+        <span class="brand-name">NIRJAS</span>
       </a>
       <nav aria-label="Main navigation">
         <a class="active" href={`${BASE_URL}today`}>Today</a>
@@ -28,7 +28,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
 
     <main id="main-content" class="today-shell">
       <section class="today-heading">
-        <p class="section-kicker" id="eyebrow">THE SARANGSHO DESK · DAILY EDITION</p>
+        <p class="section-kicker" id="eyebrow">THE NIRJAS DESK · DAILY EDITION</p>
         <div class="heading-row">
           <div>
             <h1 id="page-title">Today's briefing</h1>
@@ -57,7 +57,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
         <div id="archive-results" class="archive-results"></div>
       </section>
       <section id="empty-state" class="empty-state" hidden>
-        <span class="empty-mark">S+</span>
+        <span class="empty-mark">N</span>
         <h2 id="empty-title">No approved edition yet</h2>
         <p id="empty-copy">The latest published edition will appear here when available.</p>
       </section>
@@ -65,7 +65,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
     </main>
 
     <footer>
-      <a class="footer-brand" href={BASE_URL}><span class="brand-mark">S+</span><span>SARANGSHO <b>PLUS</b></span></a>
+      <a class="footer-brand" href={BASE_URL}><span class="brand-mark">N</span><span>NIRJAS</span></a>
       <span class="footer-note">Independent project · Editorial standards first</span>
       <a href={BASE_URL}>Back to home</a>
     </footer>
@@ -83,7 +83,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
       const fallbackNotice = document.querySelector('#fallback-notice');
       const labels = {
         en: {
-          title: "Today's briefing", eyebrow: 'THE SARANGSHO DESK · DAILY EDITION',
+          title: "Today's briefing", eyebrow: 'THE NIRJAS DESK · DAILY EDITION',
           intro: 'Clear reporting, useful context and exam-ready knowledge. Published editions appear here with source links and learning material.',
           emptyTitle: 'No approved edition yet',
           emptyCopy: 'সর্বশেষ প্রকাশিত সংস্করণ পাওয়া গেলে এখানে দেখানো হবে।',
@@ -108,7 +108,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
           archiveOpen: 'Open publisher page'
         },
         bn: {
-          title: 'আজকের সংবাদসংকলন', eyebrow: 'সারাংশ ডেস্ক · দৈনিক সংস্করণ',
+          title: 'আজকের সংবাদসংকলন', eyebrow: 'নির্যাস ডেস্ক · দৈনিক সংস্করণ',
           intro: 'বিশ্বস্ত সংবাদ, প্রয়োজনীয় প্রেক্ষাপট এবং পরীক্ষার উপযোগী জ্ঞান। মানবীয় পর্যালোচনার পর প্রকাশিত সংস্করণই এখানে দেখানো হবে।',
           emptyTitle: 'এখনো অনুমোদিত সংস্করণ প্রকাশিত হয়নি',
           emptyCopy: 'সংবাদ প্রক্রিয়াটি যুক্ত করা হচ্ছে। পর্যালোচনা ও প্রকাশের পরই এখানে সংবাদ দেখানো হবে।',
