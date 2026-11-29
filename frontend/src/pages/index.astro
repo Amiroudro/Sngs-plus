@@ -8,16 +8,16 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14243f" />
-    <meta name="description" content="Sarangsho Plus turns important Bangladesh and world news into clear bilingual explanations and exam-ready knowledge." />
+    <meta name="description" content="Nirjas turns important Bangladesh and world news into clear bilingual explanations and exam-ready knowledge." />
     <link rel="manifest" href={`${BASE_URL}manifest.webmanifest`} />
-    <title>Sarangsho Plus | News, understood. Knowledge, retained.</title>
+    <title>Nirjas | News, understood. Knowledge, retained.</title>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="topbar">
-      <a class="brand" href={BASE_URL} aria-label="Sarangsho Plus home">
-        <span class="brand-mark">S+</span>
-        <span class="brand-name">SARANGSHO <b>PLUS</b></span>
+      <a class="brand" href={BASE_URL} aria-label="Nirjas home">
+        <span class="brand-mark">N</span>
+        <span class="brand-name">NIRJAS</span>
       </a>
       <nav aria-label="Main navigation">
         <a class="active" href={`${BASE_URL}today`} data-en="Today" data-bn="আজ">Today</a>
@@ -50,7 +50,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
 
       <section class="desk-intro" aria-labelledby="briefing-title">
         <div>
-          <p class="section-kicker" data-en="THE SARANGSHO DESK" data-bn="সারাংশ ডেস্ক">THE SARANGSHO DESK</p>
+          <p class="section-kicker" data-en="THE NIRJAS DESK" data-bn="নির্যাস ডেস্ক">THE NIRJAS DESK</p>
           <h2 id="briefing-title" data-en="A useful map of the news." data-bn="সংবাদের দরকারি মানচিত্র।">A useful map of the news.</h2>
           <p class="section-copy" data-en="Explore the published editions and exam-learning notes. New-source collection is still being connected." data-bn="প্রকাশিত সংবাদসংকলন ও পরীক্ষার প্রস্তুতির নোট দেখুন। নতুন সংবাদসূত্র যুক্ত করার কাজ চলছে।">These are the coverage desks the platform is being built around, not live articles or current headlines.</p>
         </div>
@@ -149,9 +149,9 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
     </main>
 
     <footer>
-      <a class="footer-brand" href={BASE_URL}><span class="brand-mark">S+</span><span>SARANGSHO <b>PLUS</b></span></a>
+      <a class="footer-brand" href={BASE_URL}><span class="brand-mark">N</span><span>NIRJAS</span></a>
       <span class="footer-note" data-en="Independent project · Editorial standards first" data-bn="স্বতন্ত্র উদ্যোগ · সম্পাদকীয় মানদণ্ডই অগ্রাধিকার">Independent project · Editorial standards first</span>
-      <span>© 2026 SARANGSHO PLUS</span>
+      <span>© 2026 NIRJAS</span>
     </footer>
 
     <script>
@@ -172,7 +172,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
 
       let language = 'en';
       try {
-        language = window.localStorage.getItem('sarangsho-language') === 'bn' ? 'bn' : 'en';
+        language = window.localStorage.getItem('nirjas-language') === 'bn' ? 'bn' : 'en';
       } catch {
         language = 'en';
       }
@@ -180,7 +180,7 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_U
       toggle?.addEventListener('click', () => {
         language = language === 'en' ? 'bn' : 'en';
         try {
-          window.localStorage.setItem('sarangsho-language', language);
+          window.localStorage.setItem('nirjas-language', language);
         } catch {
           // The language switch still works when storage is unavailable.
         }
