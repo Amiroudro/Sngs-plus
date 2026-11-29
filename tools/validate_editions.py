@@ -79,7 +79,7 @@ DESCRIPTIVE_DATES = {
 # The English source keeps the canonical "1 December" date. The Bengali
 # overlay renders the same date with Bangla digits and month name; these
 # occurrence counts protect the corrected HSC start date and exam window.
-HSC_BASELINE_EN = {"1 December": 8, "1-31 December": 1, "1 December 2026": 2}
+HSC_BASELINE_EN = {"1 December": 5, "1-31 December": 1, "1 December 2026": 1}
 HSC_BASELINE_BN = {"১ ডিসেম্বর": 5, "১-৩১ ডিসেম্বর": 1, "১ ডিসেম্বর ২০২৬": 1}
 HSC_MCQ16_EN = {
     "A": "1 November 2026", "B": "1 December 2026",
@@ -241,6 +241,8 @@ def main():
             # "1 December" is a substring of "31 December" (5x in EN, 1x in
             # BN), so a plain count inflates it; exclude the "31" prefix.
             def hsc_count(text, sub):
+                if sub.startswith("1 December"):
+                    return len(re.findall(r"(?<!3)" + re.escape(sub), text))
                 if sub.startswith("১ ডিসেম্বর"):
                     return len(re.findall(r"(?<!৩)" + re.escape(sub), text))
                 return text.count(sub)
