@@ -1,4 +1,4 @@
-# Sarangsho Plus — 7-day correctness tracker
+# Nirjas — 7-day correctness tracker
 
 Target: **7 correct consecutive editions** before any charge
 (ENGINE_DESIGN §10). An edition counts as correct only if it was
