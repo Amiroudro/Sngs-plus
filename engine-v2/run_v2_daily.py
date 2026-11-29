@@ -392,6 +392,8 @@ def main(argv=None):
         staging = run_dir / "app-format"
     date = reuse_date if args.reuse_run else date
 
+    run_state = RunState(run_dir)
+    run_state.event("orchestrator_started", date=date, reuse=bool(args.reuse_run))
     paste_found, paste_count = False, 0
     stats = {}
     missing = []
@@ -478,6 +480,8 @@ def main(argv=None):
                          "--staging", str(staging)],
                         "convert (convert_to_app.py)")
         if rc != 0:
+            run_state.record_stage("convert", "failed", inputs={"date": date}, error="converter exited non-zero")
+            run_state.finish("failed", failed_stage="convert")
             print_report(date, paste_found=paste_found,
                          paste_count=paste_count, stats=stats,
                          gate=None, published=False,
@@ -489,10 +493,15 @@ def main(argv=None):
                                      "Asia/Dhaka if not fixable"])
             return 1
 
+        run_state.record_stage("convert", "complete", inputs={"date": date})
+
         # ---- Step 4: XLSX + PDF exports ------------------------------
+        run_state.record_stage("export", "running", inputs={"date": date})
         rc, _ = run_cmd([sys.executable, str(EXPORT_SCRIPT),
                          "--date", date], "export (export_app_format.py)")
         if rc != 0:
+            run_state.record_stage("export", "failed", inputs={"date": date}, error="exporter exited non-zero")
+            run_state.finish("failed", failed_stage="export")
             print_report(date, paste_found=paste_found,
                          paste_count=paste_count, stats=stats,
                          gate=None, published=False,
@@ -502,9 +511,14 @@ def main(argv=None):
                          next_steps=["fix the export step and re-run"])
             return 1
 
+    if not args.reuse_run:
+        run_state.record_stage("export", "complete", inputs={"date": date})
+    run_state.record_stage("gate", "running", inputs={"date": date})
     # ---- Step 5: gate (never overridden, never hand-fixed) ----------
     gate_ok, review, gate_error = run_gate(date, run_dir)
     if gate_error:
+        run_state.record_stage("gate", "failed", inputs={"date": date}, error=gate_error)
+        run_state.finish("failed", failed_stage="gate")
         print(f"[daily] GATE could not run: {gate_error}")
         print_report(date, paste_found=paste_found,
                      paste_count=paste_count, stats=stats,
@@ -514,8 +528,10 @@ def main(argv=None):
                      next_steps=["deliver publish_v2.py (gate script) "
                                  "and re-run"])
         return 1
+    run_state.record_stage("gate", "complete" if gate_ok else "failed", inputs={"date": date}, metrics={"passed": len(review.get("passed", [])), "failed": review.get("failed", []), "unresolved": review.get("unresolved", [])})
     print_gate_result(review)
     if not gate_ok:
+        run_state.finish("partial", gate_passed=False)
         print("[daily] STOPPED at the gate — NOT published, NOT synced.")
         print_report(date, paste_found=paste_found,
                      paste_count=paste_count, stats=stats,
@@ -532,6 +548,7 @@ def main(argv=None):
 
     # Gate passed. Default (and --dry-run): STOP at the human gate.
     if not args.publish:
+        run_state.finish("completed", gate_passed=True, publication_status="awaiting_human_approval")
         print("[daily] Gate 15/15 — READY FOR REVIEW. Stopping at the "
               "human gate: NOT published, NOT synced.")
         print_report(date, paste_found=paste_found,
@@ -560,6 +577,7 @@ def main(argv=None):
                                  "approved: true (reviewer + notes), then "
                                  "re-run with --publish"])
         return 1
+    run_state.finish("completed", gate_passed=True, publication_status="published_after_approval")
     run_state.finish("completed", gate_passed=True, publication_status="published_after_approval")
     print(f"[daily] PUBLISHED ({why}).")
     print_report(date, paste_found=paste_found,
