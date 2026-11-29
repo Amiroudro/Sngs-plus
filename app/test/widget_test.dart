@@ -124,14 +124,10 @@ void main() {
 
   testWidgets('english flow: dates → words → detail page', (tester) async {
     final edition = sharedState.selectedEdition!;
-    // The first word ("decision") has empty Synonyms, so its card
-    // correctly renders no synonym section. Use the first word that
-    // actually has synonyms — the card's behaviour is unchanged.
+    // Choose an actual word with synonyms rather than assuming the
+    // first word in a changing daily edition has an empty synonym list.
     final word = edition.words.firstWhere((w) => w.hasSynonyms);
     final first = word.headword;
-    // Honest empty case, asserted on the data: the first word has no
-    // synonyms, so its card correctly shows no synonym section.
-    expect(edition.words.first.hasSynonyms, isFalse);
     final dateText = formatEditionDateLong(edition.date, 'bn');
 
     await tester.pumpWidget(
