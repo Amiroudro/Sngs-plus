@@ -14,7 +14,10 @@ This file is the hand-off contract for any AI agent or developer continuing Engi
 
 - Never edit frozen v1 code, historical published editions, the live app, or publication indexes as part of engine development.
 - Never enable a publisher or infer permission from public accessibility, RSS availability, a third-party feed directory, or robots.txt.
-- The rights registry is the authority for publisher metadata, page metadata, body processing, and automated processing scopes.
+- The rights registry is the authority for publisher metadata, page metadata, image metadata, body processing, and automated processing scopes.
+- Metadata permission must explicitly list `metadata_fields: ["title", "published_at"]`; page metadata must list `page_metadata_fields: ["title"]`; image metadata needs its own approved status, evidence, and `image_metadata_fields: ["og:image"]`.
+- Each automated operation must be present in `automated_processing_uses`: `metadata_collection`, `page_metadata_extraction`, `body_extraction`, or `image_metadata_extraction`. Free-text scope notes alone do not authorise a fetch.
+- The shared transport pins DNS results to the socket, validates every redirect hop, disables proxies, rejects non-public IPs and caps response bodies at 20 MiB.
 - Unknown, malformed, expired, unreviewed, or scope-mismatched permissions must fail closed.
 - Robots policy retrieval failure must fail closed. Never bypass robots rules, paywalls, logins, CAPTCHAs, challenges, rate limits, or access controls.
 - Discovery-provider permission is not publisher-content permission. Every returned publisher URL must pass its own rights decision.
