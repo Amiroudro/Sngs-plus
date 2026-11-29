@@ -9,7 +9,9 @@ User-Agent: the SarangshoPlus UA is used for every fetch, so hosts
 see one consistent, identifiable crawler.
 """
 import html as _html
+import ipaddress
 import re
+import socket
 import ssl
 import unicodedata
 import urllib.parse
@@ -48,21 +50,96 @@ _ROBOTS_CACHE = {}
 ROBOTS_FETCH_FAILURES = {}
 
 
-def fetch(url, timeout=25):
-    """Fetch a URL as bytes with the SarangshoPlus UA. Raises on error.
+def _normalised_host(host):
+    host = (host or "").lower().rstrip(".")
+    return host[4:] if host.startswith("www.") else host
 
-    Some servers (Daily Star) close the connection mid-read; the
-    partial bytes are usually most of the page, so return those
-    instead of failing outright.
+
+def validate_public_http_url(url, resolver=None):
+    """Reject unsafe URL forms and any destination resolving to a non-public IP.
+
+    Resolution is checked for every initial URL and redirect hop. Proxies are
+    disabled in the opener, so an environment proxy cannot hide the target.
+    """
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme.lower() not in ("http", "https"):
+            raise ValueError("only HTTP(S) URLs are permitted")
+        if not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("URL host is missing or credentials are embedded")
+        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+        if port not in (80, 443):
+            raise ValueError("non-standard destination port is blocked")
+        host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+        try:
+            literal = ipaddress.ip_address(host)
+            addresses = [literal]
+        except ValueError:
+            lookup = resolver or socket.getaddrinfo
+            records = lookup(host, port, type=socket.SOCK_STREAM)
+            addresses = [ipaddress.ip_address(item[4][0].split("%", 1)[0])
+                         for item in records]
+        if not addresses:
+            raise ValueError("destination has no resolved addresses")
+        for address in addresses:
+            if (not address.is_global or address.is_private or address.is_loopback
+                    or address.is_link_local or address.is_multicast
+                    or address.is_reserved or address.is_unspecified):
+                raise ValueError("destination resolves to a non-public IP address")
+        return urllib.parse.urlunsplit((parsed.scheme.lower(), parsed.netloc,
+                                        parsed.path or "/", parsed.query, ""))
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("destination validation failed: " + str(exc)) from exc
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Permit only same-host redirects and never downgrade HTTPS to HTTP."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        source_parts = urllib.parse.urlsplit(req.full_url)
+        target_parts = urllib.parse.urlsplit(target)
+        source_host = _normalised_host(source_parts.hostname)
+        target_host = _normalised_host(target_parts.hostname)
+        if not source_host or source_host != target_host:
+            raise urllib.error.HTTPError(
+                req.full_url, code, "cross-host redirect blocked", headers, fp)
+        if source_parts.scheme.lower() == "https" and target_parts.scheme.lower() != "https":
+            raise urllib.error.HTTPError(
+                req.full_url, code, "HTTPS downgrade redirect blocked", headers, fp)
+        validate_public_http_url(target)
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+def fetch(url, timeout=25):
+    """Fetch bytes through an SSRF-aware, redirect-restricted HTTP transport.
+
+    All destinations are checked before I/O. Redirects are limited to the
+    same host (www alias accepted), revalidated, and cannot downgrade HTTPS.
+    Environment proxies are disabled. Partial reads remain usable for known
+    publishers whose servers close a response mid-stream.
     """
     import http.client
-    req = urllib.request.Request(url, headers=UA)
+    safe_url = validate_public_http_url(url)
+    req = urllib.request.Request(safe_url, headers=UA)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+        _SafeRedirectHandler(),
+    )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read()
-    except http.client.IncompleteRead as e:
-        if e.partial:
-            return e.partial
+        with opener.open(req, timeout=timeout) as response:
+            final_url = response.geturl()
+            source = urllib.parse.urlsplit(safe_url)
+            final = urllib.parse.urlsplit(final_url)
+            if _normalised_host(source.hostname) != _normalised_host(final.hostname):
+                raise ValueError("cross-host final response blocked")
+            validate_public_http_url(final_url)
+            return response.read()
+    except http.client.IncompleteRead as exc:
+        if exc.partial:
+            return exc.partial
         raise
 
 
