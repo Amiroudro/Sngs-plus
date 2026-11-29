@@ -1,4 +1,4 @@
-# Sarangsho Plus exam-topic taxonomy v1
+# Nirjas exam-topic taxonomy v1
 
 **Status:** App-facing taxonomy specification. The Engine v2 primary topic IDs remain unchanged until a separately tested classifier upgrade is implemented.
 
