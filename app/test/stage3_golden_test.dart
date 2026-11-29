@@ -10,6 +10,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sarangsho_plus/data/loader.dart';
 import 'package:sarangsho_plus/main.dart';
@@ -21,6 +22,17 @@ import 'package:sarangsho_plus/widgets/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 late AppState sharedState;
+
+Future<void> _loadBundledFonts() async {
+  final hind = FontLoader('HindSiliguri')
+    ..addFont(rootBundle.load('assets/fonts/HindSiliguri-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/HindSiliguri-Bold.ttf'));
+  await hind.load();
+  final noto = FontLoader('NotoSerifBengali')
+    ..addFont(rootBundle.load('assets/fonts/NotoSerifBengali-Bold.ttf'));
+  await noto.load();
+}
+
 
 Future<void> _pump(WidgetTester tester, {int steps = 40}) async {
   for (var i = 0; i < steps; i++) {
@@ -37,7 +49,7 @@ Future<void> _pumpUntilHome(WidgetTester tester) async {
 
 void main() {
   setUpAll(() async {
-    await loadAppFonts();
+    await _loadBundledFonts();
     SharedPreferences.setMockInitialValues({});
     sharedState = AppState();
     await sharedState.init();
