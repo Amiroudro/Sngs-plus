@@ -1198,8 +1198,21 @@ def timeline_map_stats(story):
     }
 
 
+def reviewed_news_order(items, selected_ids, editorial):
+    """Resolve the approved order against this run's exact candidate IDs."""
+    if not 11 <= len(selected_ids) <= 14:
+        raise ValueError("exam selection needs 11–14 news stories plus one editorial")
+    by_id = {item["id"]: item for item in items}
+    if len(set(selected_ids)) != len(selected_ids) or set(selected_ids) - by_id.keys():
+        raise ValueError("exam selection contains duplicate or unknown story IDs")
+    if editorial.get("id") in selected_ids:
+        raise ValueError("the separate editorial cannot also be a news story")
+    return [by_id[story_id] for story_id in selected_ids]
+
+
 def convert(date_str, run_dir, staging_dir, learning_modules=False,
-            emit_timeline_map_stats=False, concept_chains_flag=False):
+            emit_timeline_map_stats=False, concept_chains_flag=False,
+            reviewed_story_ids=None, reviewed_words=None):
     day = datetime.strptime(date_str, "%Y-%m-%d").date()
     day_iso = date_str
     run_dir = Path(run_dir)
@@ -1259,26 +1272,36 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     if ed is None:
         raise SystemExit("no editorial item in the page JSON -- cannot "
                          "fill the Editorial & Opinion slot")
-    dropped_story = ordered[-1]
-    news_items = ordered[:-1]
-    log(f"dropping lowest-ranked page item {dropped_story['id']} "
-        f"({dropped_story['headline'][:60]!r}) -- 15-story ceiling")
-    report["editorial"] = {
-        "decision": "14 news + 1 editorial = 15 stories",
-        "why": ("validate_editions.py only requires counts == index, so "
-                "16 would pass it -- but publish.py's checklist caps "
-                "stories at 15 (12-15 ok) and requires an Editorial & "
-                "Opinion story, and v1 Edition 9 has exactly this shape "
-                "(15 stories incl. 1 editorial). Dropping a news story "
-                "keeps every gate green."),
-        "dropped_news_item": {
-            "id": dropped_story["id"],
-            "headline": dropped_story["headline"],
-            "reason": "lowest-ranked page item (score desc, then newest first)",
-        },
-        "editorial_headline": ed.get("headline"),
-        "editorial_source": ed.get("source"),
-    }
+    if reviewed_story_ids is not None:
+        news_items = reviewed_news_order(ordered, reviewed_story_ids, ed)
+        report["editorial"] = {
+            "decision": "exam-first briefing with separate editorial",
+            "why": "Reviewed candidate scores determined the briefing order.",
+            "dropped_news_item": {},
+            "editorial_headline": ed.get("headline"),
+            "editorial_source": ed.get("source"),
+        }
+    else:
+        dropped_story = ordered[-1]
+        news_items = ordered[:-1]
+        log(f"dropping lowest-ranked page item {dropped_story['id']} "
+            f"({dropped_story['headline'][:60]!r}) -- 15-story ceiling")
+        report["editorial"] = {
+            "decision": "14 news + 1 editorial = 15 stories",
+            "why": ("validate_editions.py only requires counts == index, so "
+                    "16 would pass it -- but publish.py's checklist caps "
+                    "stories at 15 (12-15 ok) and requires an Editorial & "
+                    "Opinion story, and v1 Edition 9 has exactly this shape "
+                    "(15 stories incl. 1 editorial). Dropping a news story "
+                    "keeps every gate green."),
+            "dropped_news_item": {
+                "id": dropped_story["id"],
+                "headline": dropped_story["headline"],
+                "reason": "lowest-ranked page item (score desc, then newest first)",
+            },
+            "editorial_headline": ed.get("headline"),
+            "editorial_source": ed.get("source"),
+        }
 
     # --- decontaminate facts: a quote that appears in 2+ kept stories'
     # facts is sidebar/related-link boilerplate, not story content (the
@@ -1341,7 +1364,7 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     story_notes[ed_ca] = ed_notes
 
     # --- vocab: verbatim, except the phrase-example repair ------------
-    words = vocab.get("words", [])
+    words = vocab.get("words", []) if reviewed_words is None else reviewed_words
     phrases = vocab.get("phrases", [])
     revision = vocab.get("revision_words", [])
     # Stop here with the real reason instead of crashing later in
@@ -1624,13 +1647,10 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         "status": "published",
         "review": ("DRY RUN (staging only -- not published, not approved): "
                    f"v2->app conversion of the {day.strftime('%d %b %Y')} v2 dry run. "
-                   "15 stories: 14 news in page order + editorial CA15. "
-                   f"Rank-15 page item {dropped_story['id']} "
-                   f"({dropped_story['headline'][:60]}) not carried -- 15-story "
-                   "ceiling. EN prose is rendered from facts_en quotes; BN from "
-                   f"fact_lines. See conversion-report-{day_iso}.md."
+                   f"{counts['stories']} stories. {report['editorial']['decision']}. "
+                   f"See conversion-report-{day_iso}.md."
                    + (" Learning modules (v2, 11 sections) attached to all "
-                      "15 stories; GK entry used on "
+                      f"{counts['stories']} stories; GK entry used on "
                       f"{', '.join(lm_gk_used) if lm_gk_used else 'no story'}."
                       if learning_modules else "")),
         "stories": counts["stories"],
@@ -1647,7 +1667,9 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     def check(name, ok, detail=""):
         checks.append({"check": name, "ok": bool(ok), "detail": detail})
         log(("PASS " if ok else "FAIL ") + name + (f" -- {detail}" if detail else ""))
-    check("counts", counts["stories"] == 15 and counts["words"] == 20 and
+    story_count_ok = (counts["stories"] == 15 if reviewed_story_ids is None
+                      else 12 <= counts["stories"] <= 15)
+    check("counts", story_count_ok and counts["words"] == 20 and
           counts["phrases"] == 10 and counts["mcqs"] == 25 and
           counts["revision_words"] == 5,
           str(counts))
@@ -1718,8 +1740,8 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
                 bad_orig.append((sid, o[:60]))
     check("BN key_fact originals clean", not bad_orig, str(bad_orig[:3]))
     # Story ids / MCQ sources / dup URLs.
-    check("story ids CA01..CA15",
-          [s["id"] for s in stories_en] == [f"CA{i + 1:02d}" for i in range(15)])
+    check("story IDs contiguous",
+          [s["id"] for s in stories_en] == [f"CA{i + 1:02d}" for i in range(len(stories_en))])
     sids = {s["id"] for s in stories_en}
     check("MCQ sources are story ids",
           all(m["source"] in sids for m in mcqs))
@@ -1986,6 +2008,11 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
 
 
 def render_report_md(report, data, stories_en, story_notes):
+    dropped = report["editorial"]["dropped_news_item"]
+    dropped_line = (
+        f"- Dropped news item: {dropped['id']} — “{dropped['headline']}” ({dropped['reason']})."
+        if dropped else "- News order follows the reviewed exam selection."
+    )
     lines = [f"# Conversion report — v2 -> app, {report['date']}",
              "",
              "Staging only. Nothing published, synced or switched live.",
@@ -1994,9 +2021,7 @@ def render_report_md(report, data, stories_en, story_notes):
              "",
              f"- **{report['editorial']['decision']}**",
              f"- Why: {report['editorial']['why']}",
-             f"- Dropped news item: {report['editorial']['dropped_news_item']['id']} "
-             f"— “{report['editorial']['dropped_news_item']['headline']}” "
-             f"({report['editorial']['dropped_news_item']['reason']}).",
+             dropped_line,
              f"- Editorial carried as {data['stories'][-1]['id']}: "
              f"“{report['editorial']['editorial_headline']}” "
              f"({report['editorial']['editorial_source']}).",

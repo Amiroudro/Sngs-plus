@@ -132,6 +132,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+import rights_registry  # noqa: E402
 
 VERSION = "2.3.0"
 BASE = Path(__file__).resolve().parent
@@ -254,8 +255,7 @@ DROPPED = [
      "Bing site: query"),
 ]
 
-SKIP_URL_PARTS = ["/sports/", "/sports", "/entertainment/", "/lifestyle/",
-                  "/fashion/", "/opinion/cartoon", "/videos/",
+SKIP_URL_PARTS = ["/opinion/cartoon", "/videos/",
                   "/author/", "/govt-ad/"]
 
 DOMAIN_SOURCES = {
@@ -504,13 +504,19 @@ def _now_iso():
 # ------------------------------------------------------- route fetching
 
 def _fetch_route(url, name, report, method, state):
-    """Fetch one route, respecting robots.txt. Returns the raw text
-    or None. Every outcome (ok / robots-blocked / fetch failed) is
-    recorded in `report` and, on success, in the persisted state."""
-    if not common.robots_allowed(url):
-        report[name] = {"method": method,
-                        "status": "blocked by robots.txt",
-                        "items": 0, "fresh": False, "latest_item": None,
+    """Check the operation's rights before requesting robots or content."""
+    if method in {"bing-rss", "bing-rss-editorial", "google-news-rss"}:
+        allowed = rights_registry.discovery_host_allowed(url)
+        reason = "discovery route is not approved"
+    else:
+        allowed, reason = rights_registry.metadata_decision(url)
+    if not allowed:
+        reason = f"blocked by rights registry: {reason}"
+    elif not common.robots_allowed(url):
+        allowed, reason = False, "blocked by robots.txt or unavailable policy"
+    if not allowed:
+        report[name] = {"method": method, "status": reason, "items": 0,
+                        "fresh": False, "latest_item": None,
                         "last_success": state.get(name, {}).get("last_success")}
         return None
     try:
@@ -865,6 +871,11 @@ def fetch_bodies_for_kept(articles):
             a["body_text"] = ""
             a["body_error"] = "no direct URL"
             continue
+        allowed, reason = rights_registry.body_decision(a["url"])
+        if not allowed:
+            a["body_text"] = ""
+            a["body_error"] = f"blocked by rights registry: {reason}"
+            continue
         if not common.robots_allowed(a["url"]):
             a["body_text"] = ""
             a["body_error"] = "robots.txt disallows"
@@ -1016,6 +1027,8 @@ def _resolve_one_page(article):
     slug title and an empty image_url."""
     url = article.get("url") or ""
     if not url or not _is_direct(url):
+        return "", ""
+    if not rights_registry.page_metadata_decision(url)[0]:
         return "", ""
     if not common.robots_allowed(url):
         return "", ""
@@ -1181,7 +1194,8 @@ def collect(day, bodies=False, keep_ids=None):
         report[f"DROPPED: {name}"] = {"method": "dropped", "status": why,
                                       "items": 0, "fresh": False,
                                       "latest_item": None, "last_success": None}
-    uniq = dedupe_by_url(all_items)
+    permitted_items, rights_blocked = rights_registry.filter_metadata_items(all_items)
+    uniq = dedupe_by_url(permitted_items)
     cutoff = (datetime.fromisoformat(day) - timedelta(days=2)).replace(
         tzinfo=timezone.utc)
     kept, dropped_stale = [], 0
@@ -1235,6 +1249,7 @@ def collect(day, bodies=False, keep_ids=None):
             "paste_file_found": paste_found,
             "paste_count": len(paste_articles),
             "raw_items": len(all_items), "unique_items": len(uniq),
+            "rights_blocked": rights_blocked,
             "body_ok": body_ok, "body_tried": body_tried,
             "title_resolved": title_resolved,
             "title_failed": title_failed,
@@ -1352,7 +1367,7 @@ def main():
           f"{meta.get('title_failed', 0)} kept slug "
           f"({meta.get('title_seconds', 0)}s)")
     if meta["robots_fetch_failures"]:
-        print(f"[step1] robots.txt fetch failures (fail-open, allowed): "
+        print(f"[step1] robots.txt fetch failures (fail-closed, blocked): "
               f"{meta['robots_fetch_failures']}")
     if args.bodies and keep_ids:
         print(f"[step1] bodies fetched: {meta['body_ok']}/{meta['body_tried']} kept URLs")

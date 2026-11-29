@@ -87,7 +87,7 @@ def _word_rejection(word, story_ids, seen):
     return None
 
 
-def build_selection_review(payload):
+def build_selection_review(payload, *, max_stories=15):
     """Prepare an ordered briefing and auditable vocabulary shortlist."""
     stories = [assess_story(candidate) for candidate in payload["stories"]]
     if len({story["story_id"] for story in stories}) != len(stories):
@@ -99,7 +99,7 @@ def build_selection_review(payload):
     ))
     eligible = [story["story_id"] for story in stories
                 if not story["review_reasons"] and story["exam_relevance_score_0_10"] >= 5]
-    briefing = eligible[:15]
+    briefing = eligible[:max_stories]
     seen = {_headword_key(word) for word in payload["published_headwords"]}
     words = []
     rejected = []

@@ -131,7 +131,7 @@ def run(date, fresh=False):
         _save_json(outdir / f"clusters-{date}.json",
                    {"date": date, "clusters": fresh_clusters})
         _save_json(outdir / f"sources-{date}.json",
-                   {"date": date, "sources": report})
+                   {"date": date, "sources": report, "collection": meta})
         print(f"[run] step1 fresh collect: {len(kept)} articles")
     data = _load_json(articles_path)
     articles = data["articles"]
