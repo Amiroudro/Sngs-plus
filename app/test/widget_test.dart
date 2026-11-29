@@ -152,7 +152,7 @@ void main() {
     // must be the WORDS list, not the first Scrollable in the tree —
     // that is the scrollable TabBar, which does not move the list.
     final wordsScrollable = find.ancestor(
-      of: find.text('decision'),
+      of: find.text(first),
       matching: find.byType(Scrollable),
     ).first;
     await tester.scrollUntilVisible(
