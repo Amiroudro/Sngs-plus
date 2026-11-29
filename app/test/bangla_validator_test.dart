@@ -160,7 +160,8 @@ Future<
     final bnRaw = await _readAsset('assets/editions/$bnFile');
     final bn = jsonDecode(bnRaw) as Map<String, dynamic>;
     _walkJson(bn, '', (path, value) {
-      if (path == 'note' || path == 'edition_date' || path == 'language' ||\n          path.startsWith('renovation_notes')) {
+      if (path == 'note' || path == 'edition_date' || path == 'language' ||
+          path.startsWith('renovation_notes')) {
         return;
       }
       check('assets/editions/$bnFile', path, value);
