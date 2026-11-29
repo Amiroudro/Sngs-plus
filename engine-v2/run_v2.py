@@ -439,7 +439,7 @@ def run(date, fresh=False, resume=False):
     print(f"[run] edition written: {edition_path}")
     manifest_paths = sorted(
         p for p in outdir.iterdir()
-        if p.is_file() and p.name not in ("run-state.json", "run-events.jsonl")
+        if p.is_file() and p.name not in ("run-state.json", "run-events.jsonl", f"artifact-manifest-{date}.json")
         and not p.name.endswith(".tmp")
     )
     manifest = artifact_manifest(manifest_paths, base_dir=outdir)
