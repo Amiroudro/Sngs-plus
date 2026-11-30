@@ -149,18 +149,21 @@ def test_robustness():
 
 def test_decisions_2026_11_15():
     """Decision 4 (Support-only cap for ALL topics) and Decision 2
-    (editorial scoring for the মতামত slot). Decision 3 (BD-EDU) was
-    reversed by Rudro on 2026-11-14 ("No Need") — the topic was removed,
-    so the DU/JU/BUET admissions story must not keep."""
+    (editorial scoring for the মতামত slot). NOTE (Phase 3, 2026-11-30):
+    the 2026-11-14 "No Need" reversal of BD-EDU is superseded by the
+    Phase 0 calibration (education is a syllabus area the exam asks
+    about; NEW-EDU added 2026-11-30). The admissions story now keeps
+    as NEW-EDU — flagged in PHASE3-PROOF.md for Rudro to confirm,
+    because it reverses his 14 Nov word."""
     print("== 2026-11-15 decisions (Support-only cap, editorial) ==")
-    # BD-EDU removed (Rudro, 2026-11-14): the DU/JU/BUET admissions
-    # story must not keep as news.
+    # NEW-EDU (Phase 3): the DU/JU/BUET admissions story keeps.
     d = decide(art(
         "edu1", "DU, JU, BUET shut doors on HSC supplementary candidates",
         "Dhaka University, Jahangirnagar University and BUET will not "
         "admit HSC supplementary candidates this year, officials said."))
-    check(d["decision"] != "keep",
-          "admissions story -> not kept without BD-EDU (%s)" % d)
+    check(d["decision"] == "keep" and d["score"] == 2
+          and d["topic_primary"] == "NEW-EDU",
+          "admissions story -> keep/2/NEW-EDU (%s)" % d)
 
     # Support-only cap, all topics: the 14 Nov US flight-delay miss.
     d = decide(art(
@@ -599,6 +602,170 @@ def test_real_batch():
         FAILURES.append("real batch: %d invariant failures" % n_fail)
 
 
+def test_four_dimensions():
+    """Phase 3: full-body four-dimension scoring.
+
+    Body mode: a story with a fetched body is scored on its body
+    (dimensions present, total 0-12, evidence quotes verbatim from
+    the body). No-body mode: an article whose body fetch failed is
+    rejected with "no fetchable full body", never scored on its
+    headline. A keep with < 2 verifiable facts is demoted to maybe.
+    """
+    print("== Phase 3 four-dimension scoring (body mode) ==")
+    body = ("The cabinet approved the draft ordinance on public "
+            "procurement at a meeting on Thursday. The ordinance sets "
+            "a new procurement rule for all ministries. Government "
+            "spending under the ordinance will be Tk 500 crore in "
+            "2026. The finance ministry said the ordinance takes "
+            "effect on 1 January 2027.")
+    d = decide(art("dim1", "Cabinet approves draft ordinance on public "
+                            "procurement", "short summary",
+                   body_text=body, body_error=""))
+    check(d["scoring"] == "four-dimension (body)",
+          "body mode marked four-dimension -> %s" % d["scoring"])
+    check(d["decision"] == "keep" and d["score"] == 3,
+          "ordinance body -> keep/3 -> %s" % d)
+    # Calibration 2026-11-30 (replay): relevance is TITLE-anchored
+    # now — "ordinance" is a Strong hit in the headline, legacy 3,
+    # BD-GOV weight 0.21 >= the 0.20 floor — so relevance is 3 and
+    # the total is 12 (was 2/3/3/3, total 11, under whole-body
+    # relevance).
+    check(d["dimensions"] == {"exam_relevance": 3, "consequence": 3,
+                              "verifiability": 3, "durability": 3},
+          "dimensions 3/3/3/3 -> %s" % d["dimensions"])
+    check(d["total_score"] == 12, "total 12 -> %s" % d["total_score"])
+    check(d["evidence_quote"] in body,
+          "evidence quote is a verbatim body substring -> %r"
+          % d["evidence_quote"])
+    for dim, q in (d["dimension_quotes"] or {}).items():
+        check(not q or q in body,
+              "dimension quote %s verbatim in body -> %r" % (dim, q))
+
+    # No fetchable body -> reject, never headline-scored.
+    d = decide(art("dim2", "Cabinet approves draft ordinance on public "
+                            "procurement", "The cabinet approved the draft "
+                            "ordinance.",
+                   body_text="", body_error="HTTP Error 403: Forbidden"))
+    check(d["decision"] == "reject" and d["score"] == 0
+          and "no fetchable full body" in d["reason"],
+          "no-body article -> reject, not headline-scored -> %s" % d)
+
+    # Keep with fewer than 2 verifiable facts -> demoted to maybe.
+    thin = ("The finance minister said the budget will be presented "
+            "in June. The budget is the biggest story of the year.")
+    d = decide(art("dim3", "Budget to be presented in June",
+                   "The budget will be presented in June.",
+                   body_text=thin, body_error=""))
+    check(d["decision"] in ("maybe", "reject"),
+          "thin body (no verifiable facts) -> not kept -> %s" % d)
+
+    # Never-attempted body (body_text "" + body_error "") -> the
+    # headline-only fallback, NOT a no-body reject. This is the
+    # editorial path: Step 1b never fetches editorial articles, so
+    # the মতামত slot is scored on headline + summary by design
+    # (replay 30 Nov: all 26 editorials rejected before this fix,
+    # the converter then failed for lack of an editorial story).
+    d = decide(art("dim2b", "A treaty with limitations is better than "
+                            "no treaty",
+                   "A river researcher speaks about the Ganges Water "
+                   "Sharing Treaty's significance.",
+                   body_text="", body_error=""))
+    check(d["scoring"] == "headline-only (fallback)",
+          "empty body + empty error -> fallback, not reject -> %s"
+          % d["scoring"])
+    check(d["decision"] == "keep" and d["score"] == 2,
+          "editorial-shaped article keeps on its headline -> %s" % d)
+
+    # Lede-anchored consequence: a story whose decision language is
+    # buried deep in the body scores consequence <= 1.
+    # The lead window is the headline + the first 200 words, so
+    # "buried" must mean beyond 200 words: ~230 words of neutral
+    # lead text, then the decision sentence in the tail.
+    _pad = ("The fire broke out at dawn. Residents fled the building. "
+            "The market was crowded that morning. Traders described "
+            "panic in the aisles. Fire engines arrived from three "
+            "stations and worked through the morning. Shopkeepers "
+            "counted their losses as the smoke cleared. Police cordoned "
+            "off the surrounding streets while the rescue continued. "
+            "Witnesses said the blaze began near the eastern gate. "
+            "Officials promised a full inquiry into the cause. "
+            "The market association met traders in the afternoon. "
+            "Relief workers distributed water and food to families. "
+            "Hospitals treated a dozen people for smoke inhalation. "
+            "The city corporation sent engineers to assess the damage. "
+            "Traders demanded compensation for the destroyed shops. "
+            "The mayor visited the site and spoke to the victims. "
+            "Business owners said the market would reopen next week. ")
+    buried = _pad + _pad + ("In a late paragraph the committee "
+                              "approved a new safety ordinance for all "
+                              "markets.")
+    d = decide(art("dim2c", "Fire at city market",
+                   "A fire broke out at the city market at dawn.",
+                   body_text=buried, body_error=""))
+    check((d["dimensions"] or {}).get("consequence", 3) <= 1,
+          "buried decision language -> consequence <= 1 -> %s"
+          % d["dimensions"])
+
+    # No named topic -> no keep, whatever the total (replay 3:
+    # a392/a121/a129/a469/a487/a521 kept at total 8 with topic "" —
+    # a car launch, a school association, a local election, a
+    # mutual-fund dividend, a police crackdown, a garment-industry
+    # conspiracy). A keep must be ABOUT a syllabus topic.
+    from step3_decide import _remap_with_dimensions
+    _legacy = {"id": "notopic", "decision": "maybe", "score": 1,
+               "topic_primary": "", "topic_secondary": "",
+               "evidence_quote": "Police arrested 442 people.",
+               "reason": "same broad area, no named topic"}
+    _dims = {"exam_relevance": 1, "consequence": 2,
+             "verifiability": 3, "durability": 2}
+    _q = {"exam_relevance": "", "consequence": "",
+          "verifiability": "Police arrested 442 people.",
+          "durability": ""}
+    _d = _remap_with_dimensions(_legacy, _dims, _q, "body text " * 50,
+                                n_verif=2)
+    check(_d["decision"] == "maybe" and _d["score"] == 1,
+          "no named topic + total 8 -> maybe, not keep -> %s/%s"
+          % (_d["decision"], _d["score"]))
+    check("no named syllabus topic" in _d["reason"],
+          "demotion reason names the missing topic -> %s"
+          % _d["reason"][:80])
+    _legacy2 = dict(_legacy, topic_primary="BD-GOV")
+    _d2 = _remap_with_dimensions(_legacy2, _dims, _q, "body text " * 50,
+                                 n_verif=2)
+    check(_d2["decision"] == "keep" and _d2["score"] == 2,
+          "named topic + total 8 -> keep -> %s/%s"
+          % (_d2["decision"], _d2["score"]))
+
+    # Headline-only fallback is still marked, never silent.
+    d = decide(art("dim4", "Cabinet approves draft ordinance on public "
+                            "procurement",
+                   "The cabinet approved the draft ordinance on public "
+                   "procurement at a meeting on Thursday."))
+    check(d["scoring"] == "headline-only (fallback)",
+          "no body_text key -> fallback marked -> %s" % d["scoring"])
+    check(d["dimensions"] is None,
+          "fallback carries no dimensions -> %s" % d["dimensions"])
+
+    # 50th-pattern weight: an INT-ORG story with a Strong hit in a
+    # high-weight topic scores relevance 3 when it is also a score-3
+    # pattern (IMF approval).
+    d = decide(art("dim5", "IMF board approves USD 500 million tranche "
+                            "for Bangladesh",
+                   "The International Monetary Fund board approved a "
+                   "USD 500 million tranche for Bangladesh.",
+                   body_text="The International Monetary Fund board "
+                   "approved a USD 500 million tranche for Bangladesh "
+                   "under its loan programme on 15 November 2026. The "
+                   "tranche is the third under the USD 4.7 billion "
+                   "programme. Bangladesh received USD 1.2 billion "
+                   "in the first two tranches.",
+                   body_error=""))
+    check(d["decision"] == "keep" and d["score"] == 3
+          and d["dimensions"]["exam_relevance"] == 3,
+          "IMF body -> keep/3, relevance 3 (50th weight) -> %s" % d)
+
+
+
 def main():
     test_examples()
     test_robustness()
@@ -606,6 +773,7 @@ def main():
     test_syllabus_proposals()
     test_mislabels_2026_11_15()
     test_bangla_crime_terms()
+    test_four_dimensions()
     test_real_batch()
     print("=" * 60)
     if FAILURES:

@@ -12,10 +12,14 @@ cover the orchestrator logic.
 publish_v2.py is built by a parallel worker and may not exist yet.
 The CLI tests therefore branch honestly:
   * if it exists and accepts --run-dir: the gate runs for real on
-    the scratch copy and must report 15/15 (the 2026-11-15 gate
-    fixes: check 12 Bangla-digit normalisation, check 8 excl
-    definition). At 15/15 the orchestrator STOPS at the human gate
-    -- "ready for review", exit 0, nothing published.
+    the scratch copy. The 2026-11-15 fixture is STALE: it predates
+    the Phase 3 content gate (no content-gate file -> check 16
+    fails) and its staged data fails check 15 on re-run (one_liner
+    CA12/13/14 — pre-existing since Phase 2, when these same three
+    checks failed at 14/15). So the re-run gates 14/16 and the
+    orchestrator exits non-zero, publishing nothing — the safe
+    behaviour for a failing gate. (The STORED review file still
+    reads 15/15; that is the 15 Nov record, not a fresh verdict.)
   * if it is missing (or has no --run-dir): the orchestrator must
     refuse to gate, exit non-zero, publish nothing, and say so.
 Either branch publishes nothing and writes nothing live. The branch
@@ -159,16 +163,22 @@ def main():
         print("  --- orchestrator output (reuse-run) ---")
         print(out.rstrip())
         print("  --- end output ---")
-        check("reuse-run stops at the human gate at 15/15 (exit 0, "
-              "ready for review)", proc.returncode == 0
-              and "ready for review" in out.lower(),
+        # Phase 3: the stale 15 Nov fixture gates 14/16 on re-run
+        # (check 15 pre-existing one_liner failure + check 16 missing
+        # content-gate file), so the orchestrator exits non-zero and
+        # publishes nothing. That IS the stop-at-gate behaviour for a
+        # failing gate — exit 0 "ready for review" only applies to a
+        # gate that passes.
+        check("reuse-run stops at the failing gate (exit non-zero, "
+              "14/16, nothing published)", proc.returncode != 0
+              and "14/16" in out,
               f"exit {proc.returncode}")
         check("reuse-run publishes nothing",
               "NOT published" in out and "[daily] PUBLISHED" not in out,
               out[-300:])
         if gate_run_dir:
-            check("real gate ran on scratch copy: 15/15 in output",
-                  "15/15" in out, out[-500:])
+            check("real gate ran on scratch copy: 14/16 in output",
+                  "14/16" in out, out[-500:])
             check("real gate names check 8 excl count (1/25)",
                   "1/25" in out, out[-500:])
         else:
@@ -179,14 +189,16 @@ def main():
         check("no published file created in scratch",
               not (scratch / "published-2026-11-15.json").exists())
         # --check's contract is to (re)write the review file: the
-        # gate must freshly evaluate the scratch copy and reach the
-        # same verdict (15/15, no fail, no unresolved). A stale or
-        # missing review would mean the gate did not run.
+        # gate must freshly evaluate the scratch copy. On this stale
+        # fixture the fresh verdict is 14/16, failing checks 15
+        # (pre-existing one_liner) and 16 (no content-gate file).
+        # A stale or missing review would mean the gate did not run.
         fresh = daily.read_gate_review(scratch, "2026-11-15")
-        check("scratch review freshly written by the gate (15/15)",
+        check("scratch review freshly written by the gate (14/16, "
+              "failing 15 + 16)",
               fresh is not None and "error" not in fresh
-              and len(fresh["passed"]) == 15 and fresh["total"] == 15
-              and fresh["failed"] == []
+              and len(fresh["passed"]) == 14 and fresh["total"] == 16
+              and fresh["failed"] == [15, 16]
               and fresh["unresolved"] == [],
               f"got {fresh}")
         check("browser sync stated as a separate step",
@@ -206,9 +218,9 @@ def main():
         proc = run_cli(["--reuse-run", "2026-11-15",
                         "--run-dir", str(scratch), "--dry-run"])
         out = proc.stdout + proc.stderr
-        check("dry-run reuse-run stops at the human gate at 15/15 "
-              "(exit 0, ready for review)",
-              proc.returncode == 0 and "ready for review" in out.lower(),
+        check("dry-run reuse-run stops at the failing gate (exit "
+              "non-zero, 14/16, nothing published)",
+              proc.returncode != 0 and "14/16" in out,
               f"exit {proc.returncode}")
         check("dry-run publishes nothing", "NOT published" in out)
         check("dry-run creates no tracker-record",

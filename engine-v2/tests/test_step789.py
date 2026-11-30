@@ -21,6 +21,7 @@ Prints the page JSON, sample questions and the SRS schedule, then
 PASS/FAIL counts. Exit code 0 only if everything passes.
 """
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -36,6 +37,8 @@ sys.path.insert(0, str(ENGINE))
 
 from step7_page import build_page, build_focus_paragraph, GK_PLACEHOLDER  # noqa: E402
 from step8_questions import (questions_for_item, _quote_in_text,  # noqa: E402
+                             reasoning_question_for_item,
+                             reasoning_for_items, REASONING_MAX_PER_EDITION,  # noqa: E402
                              analytical_question_for_item,
                              analytical_for_items, _build_mcq,
                              _fmt_number)
@@ -102,7 +105,17 @@ KNOWN_ORGS = ["Bangladesh Bank", "World Bank", "IMF", "United Nations",
 
 
 def fetch_rss_items():
-    """Return [{title, description, pubDate, source}] from Bing News RSS."""
+    """Return [{title, description, pubDate, source}] from Bing News RSS.
+
+    Phase 4: the fallback snapshot is the DEFAULT. A live fetch makes
+    the suite non-deterministic (the count of checks varies with how
+    many items the feed returns that day — 149 to 259 across runs)
+    and slow/flaky on this VM. Set NIRJAS_LIVE_TEST=1 to fetch live;
+    otherwise the verbatim 2026-11-14 snapshot is used and the
+    check count is stable.
+    """
+    if os.environ.get("NIRJAS_LIVE_TEST") != "1":
+        return list(FALLBACK_ITEMS), True
     try:
         req = urllib.request.Request(RSS_URL, headers=UA)
         with urllib.request.urlopen(req, timeout=20) as resp:
@@ -275,8 +288,13 @@ def test_step7(items, maybe_items):
           all(len(v) > 0 for v in page["sections"].values())
           and set(got_sections) <= set(rule_order + ["অন্যান্য"]))
     total = sum(len(v) for v in page["sections"].values())
-    check("max 15 full items", total <= 15 and total == min(len(items), 15),
-          f"total={total} items={len(items)}")
+    # Phase 3: total may be BELOW min(len(items), 15) when the
+    # balance cap defers same-topic items — every missing item must
+    # be accounted for in the balance record's deferred ids.
+    n_deferred = len((page.get("balance") or {}).get("deferred_ids", []))
+    check("max 15 full items (balance deferrals accounted for)",
+          total <= 15 and total + n_deferred == min(len(items), 15),
+          f"total={total} items={len(items)} deferred={n_deferred}")
     flat = [it for v in page["sections"].values() for it in v]
     check("every item has a status label",
           all(it.get("status") in
@@ -316,9 +334,18 @@ def test_step7_ranking_editorial():
     Synthetic items — no network."""
     print("\n=== STEP 7 — ranking + editorial slot (synthetic) ===")
 
-    def item(iid, score, published, headline):
+    # Distinct topics per item: the Phase 3 balance cap (max 3 per
+    # topic) must not interfere with what these checks measure
+    # (ranking, the 15-cap, the editorial slot); the cap itself is
+    # proved by test_step7_balance below with same-topic items.
+    _TOPICS = ["BD-ECO", "SCI", "BD-GOV", "INT-REL", "ENV", "BD-BANK",
+               "BD-NATL", "INT-ORG", "NEW-EDU", "NEW-HEALTH", "NEW-AGRI",
+               "NEW-ENERGY", "NEW-INFRA", "NEW-GEO", "NEW-ETHICS",
+               "PEOPLE", "SPORT"]
+
+    def item(iid, score, published, headline, topic=None):
         return {"id": iid, "headline": headline, "score": score,
-                "topic_primary": "BD-ECO",
+                "topic_primary": topic or _TOPICS[0],
                 "fact_lines": [f"{headline} — fact line."],
                 "why_important": "[পটভূমি] important.",
                 "status": "happened",
@@ -327,32 +354,39 @@ def test_step7_ranking_editorial():
 
     # Ranking: score-3 first even when older; score-2 newest first.
     items = [
-        item("r1", 2, "2026-11-15T09:00:00+00:00", "Newest score-2 story"),
-        item("r2", 3, "2026-11-15T05:00:00+00:00", "Older score-3 story"),
-        item("r3", 2, "2026-11-15T06:00:00+00:00", "Middle score-2 story"),
-        item("r4", 2, "2026-11-14T20:00:00+00:00", "Oldest score-2 story"),
+        item("r1", 2, "2026-11-15T09:00:00+00:00", "Newest score-2 story",
+             "BD-ECO"),
+        item("r2", 3, "2026-11-15T05:00:00+00:00", "Older score-3 story",
+             "SCI"),
+        item("r3", 2, "2026-11-15T06:00:00+00:00", "Middle score-2 story",
+             "BD-GOV"),
+        item("r4", 2, "2026-11-14T20:00:00+00:00", "Oldest score-2 story",
+             "INT-REL"),
     ]
     page = build_page("2026-11-15", items, [])
-    section_items = [it for v in page["sections"].values() for it in v]
-    got = [it["headline"] for it in section_items]
+    # Rank order lives in selection_order (and at-a-glance); sections
+    # group by topic in RULES.md order, so a flat section scan is
+    # NOT the rank order once topics differ (within one section the
+    # rank order is preserved).
+    got_ids = [e["id"] for e in page["selection_order"]]
     check("ranking: score-3 first, then score-2 newest first",
-          got == ["Older score-3 story", "Newest score-2 story",
-                  "Middle score-2 story", "Oldest score-2 story"],
-          str(got))
+          got_ids == ["r2", "r1", "r3", "r4"], str(got_ids))
     check("at-a-glance follows the same ranked order",
-          [r["event"] for r in page["at_a_glance"]] == got,
+          [r["event"] for r in page["at_a_glance"]]
+          == ["Older score-3 story", "Newest score-2 story",
+              "Middle score-2 story", "Oldest score-2 story"],
           str([r["event"] for r in page["at_a_glance"]]))
 
     # Cap: 16 score-2 items, distinct times — the oldest is dropped.
     many = [item(f"c{n:02d}", 2,
-                 f"2026-11-15T{n:02d}:00:00+00:00", f"Story {n:02d}")
+                 f"2026-11-15T{n:02d}:00:00+00:00", f"Story {n:02d}",
+                 _TOPICS[n % len(_TOPICS)])
             for n in range(16)]
     page16 = build_page("2026-11-15", many, [])
-    kept16 = [it["headline"] for v in page16["sections"].values()
-              for it in v]
+    kept16 = [e["id"] for e in page16["selection_order"]]
     check("cap 15: oldest score-2 item is dropped, newest kept",
-          len(kept16) == 15 and "Story 00" not in kept16
-          and kept16[0] == "Story 15", str(kept16[:3]))
+          len(kept16) == 15 and "c00" not in kept16
+          and kept16[0] == "c15", str(kept16[:3]))
 
     # Editorial slot: filled, labelled, outside the 15.
     ed = {"item": {"headline": "Budget must protect the poor",
@@ -388,6 +422,50 @@ def test_step7_ranking_editorial():
           page_empty["editorial"]["item"] is None
           and page_empty["editorial"]["empty_reason"],
           str(page_empty["editorial"]))
+
+
+def test_step7_balance():
+    """Phase 3 balance: max 3 stories per topic (RULES.md MAX_PER_TOPIC).
+
+    Six same-topic score-3 items: the first three (score order) stay
+    on the page, the rest are deferred to the maybe list, and the
+    page records the cap, the per-topic counts and the deferred ids.
+    The cap is tunable: build_page(..., max_per_topic_n=2) keeps 2.
+    """
+    print("\n=== STEP 7 — balance cap (Phase 3) ===")
+
+    def item(iid, published, headline):
+        return {"id": iid, "headline": headline, "score": 3,
+                "topic_primary": "BD-ECO",
+                "fact_lines": [f"{headline} — fact line."],
+                "why_important": "[পটভূমি] important.",
+                "status": "happened",
+                "sources": [{"name": "Test", "url": ""}],
+                "date": "2026-11-15", "published": published}
+
+    six = [item(f"b{n}", f"2026-11-15T0{n}:00:00+00:00", f"Eco {n}")
+           for n in range(6)]
+    page = build_page("2026-11-15", six, [])
+    kept = [it["headline"] for v in page["sections"].values() for it in v]
+    check("balance: at most 3 stories of one topic on the page",
+          len(kept) == 3, str(kept))
+    check("balance: highest-ranked same-topic items are kept",
+          kept == ["Eco 5", "Eco 4", "Eco 3"], str(kept))
+    maybe_titles = [m["title"] for m in page["maybe_items"]]
+    check("balance: deferred items land in the maybe list",
+          all(f"Eco {n}" in maybe_titles for n in (0, 1, 2)),
+          str(maybe_titles))
+    bal = page.get("balance") or {}
+    check("balance: page records cap + per-topic counts + deferred ids",
+          bal.get("max_per_topic") == 3
+          and bal.get("per_topic", {}).get("BD-ECO") == 3
+          and set(bal.get("deferred_ids", [])) == {"b0", "b1", "b2"},
+          str(bal))
+    page2 = build_page("2026-11-15", six, [], max_per_topic_n=2)
+    kept2 = [it["headline"] for v in page2["sections"].values() for it in v]
+    check("balance: cap is tunable (max_per_topic_n=2 keeps 2)",
+          len(kept2) == 2 and (page2.get("balance") or {}).get("max_per_topic") == 2,
+          str(kept2))
 
 
 # ---------------------------------------------------------------------------
@@ -773,6 +851,94 @@ def test_syllabus_step7_8():
     check("P9: max 2 analytical questions per edition",
           len(capped) == 2, f"{len(capped)}")
 
+    # --- P10: reasoning MCQ (Phase 3, Bank 2026 honest first step) --
+    # A data-comparison MCQ built ONLY from two verified numeric facts
+    # of the SAME story, same unit. It is the only Bank-2026 form the
+    # generator can make honestly (see PHASE3-NOTES.md: the full
+    # Analytical Skill + Banking Knowledge gap is a designed gap for
+    # Phase 4, not faked here).
+    _GDP_BODY = (
+        "The International Monetary Fund forecasts GDP growth of "
+        "3.2 percent for Bangladesh in FY2026-27. The World Bank "
+        "forecasts growth of 3.4 percent for the same year.")
+    _gdp_item = {
+        "id": "gdp", "headline": "IMF forecasts GDP growth of 3.2% for FY2026-27",
+        "score": 3, "topic_primary": "BD-ECO", "status": "forecast",
+        "facts": [
+            {"what": "IMF GDP growth forecast", "value": "3.2",
+             "unit": "percent", "date": "2026-10-31",
+             "status": "forecast",
+             "quote": "The International Monetary Fund forecasts GDP "
+                      "growth of 3.2 percent for Bangladesh in FY2026-27.",
+             "fact_id": "gdp-f1"},
+            {"what": "World Bank GDP growth forecast", "value": "3.4",
+             "unit": "percent", "date": "2026-10-31",
+             "status": "forecast",
+             "quote": "The World Bank forecasts growth of 3.4 percent "
+                      "for the same year.", "fact_id": "gdp-f2"},
+        ],
+        "fact_lines": ["আইএমএফের পূর্বাভাস: ৩.২ শতাংশ।",
+                       "বিশ্বব্যাংকের পূর্বাভাস: ৩.৪ শতাংশ।"],
+        "why_important": _S3_WHY,
+        "sources": [{"name": "Test", "url": "https://example.test/gdp"}],
+        "date": "2026-11-14", "published": "2026-11-14T05:30:00+00:00",
+        "body_text": _GDP_BODY,
+    }
+    rq = reasoning_question_for_item(_gdp_item)
+    check("P10: two same-unit numeric facts yield a reasoning MCQ",
+          rq is not None and rq["kind"] == "reasoning"
+          and rq["is_analysis"] is True, str(rq))
+    check("P10: key is ক (3.4% > 3.2%) and options are comparisons",
+          rq is not None and rq["options"]["ক"].startswith("3.4")
+          and "বেশি" in rq["options"]["ক"], str(rq["options"]) if rq else "")
+    check("P10: stem names both numbers with their context",
+          rq is not None and "3.2" in rq["question"]
+          and "3.4" in rq["question"], rq["question"] if rq else "")
+    check("P10: reasoning source quote is verbatim in the article",
+          rq is not None and _quote_in_text(rq["source_quote"], _GDP_BODY),
+          rq["source_quote"] if rq else "")
+    check("P10: score-2 item yields no reasoning MCQ",
+          reasoning_question_for_item(dict(_gdp_item, score=2)) is None)
+    check("P10: different-unit facts yield no reasoning MCQ",
+          reasoning_question_for_item(_s3_item(score=3)) is None)
+    # Replay 30 Nov a054: two unit-LESS facts ("35 entities" vs the
+    # "25th" awards) must not compare — a bare number carries no
+    # quantity kind, and the 25 is an ordinal, not a count.
+    _a054 = dict(_gdp_item)
+    _a054["facts"] = [
+        {"what": "outstanding entities receive ICAB Annual Report Award",
+         "value": "35", "unit": "", "date": "2026-11-30",
+         "status": "happened",
+         "quote": "35 outstanding entities receive ICAB Annual Report Award",
+         "fact_id": "a054-f1"},
+        {"what": "recipients of the 25th ICAB Annual Reports Awards",
+         "value": "25", "unit": "", "date": "2026-11-30",
+         "status": "happened",
+         "quote": "Recipients of the 25th ICAB Annual Reports Awards "
+                  "2025 at a city hotel.", "fact_id": "a054-f2"},
+    ]
+    _a054["body_text"] = ("35 outstanding entities receive ICAB Annual "
+                          "Report Award. Recipients of the 25th ICAB "
+                          "Annual Reports Awards 2025 at a city hotel.")
+    check("P10: unit-less facts yield no reasoning MCQ (a054)",
+          reasoning_question_for_item(_a054) is None)
+    _ord = dict(_gdp_item)
+    _ord["facts"] = [
+        dict(_gdp_item["facts"][0], unit="percent"),
+        {"what": "25th edition of the awards", "value": "25",
+         "unit": "percent", "date": "2026-10-31", "status": "happened",
+         "quote": "The 25th edition of the awards was held.",
+         "fact_id": "ord-f2"},
+    ]
+    check("P10: ordinal fact yields no reasoning MCQ",
+          reasoning_question_for_item(_ord) is None)
+    capped_r = reasoning_for_items(
+        [_gdp_item, dict(_gdp_item, id="gdp2"),
+         dict(_gdp_item, id="gdp3")])
+    check("P10: max %d reasoning MCQs per edition" % REASONING_MAX_PER_EDITION,
+          len(capped_r) == REASONING_MAX_PER_EDITION,
+          f"{len(capped_r)}")
+
 
 def test_pub_date():
     """run_v2._pub_date: any pub-date format -> YYYY-MM-DD.
@@ -807,6 +973,7 @@ def main():
               f"{it['status']} | {it['headline'][:90]}")
     test_step7(items, maybe_items)
     test_step7_ranking_editorial()
+    test_step7_balance()
     test_syllabus_step7_8()
     test_pub_date()
     all_qa, all_mcq = test_step8(items)

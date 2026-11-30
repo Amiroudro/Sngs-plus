@@ -399,16 +399,60 @@ def test_degenerate_mcqs(ctx):
               f"{ca_id} metadata floor includes the date question")
 
 
+def test_revision_mcq_fallback():
+    """Phase 3: _build_revision tops up to 3 flashcards from the
+    story's own mcq_practice when Q&A + recall cards run short
+    (Replay B CA08 latent failure: 2 cards, validator floor 3).
+    Synthetic — no fixture needed."""
+    ctx = {"questions": {"qa": [
+        {"id": "x-qa1", "question": "What happened?",
+         "answer": "The deal was signed.",
+         "source_quote": "The deal was signed."},
+        {"id": "x-qa2", "question": "এই খবরটি কেন গুরুত্বপূর্ণ?",
+         "answer": "Because.", "source_quote": "Because."}]},
+        "is_editorial": False}
+    mcqs = [{"question": "Q%d?" % i, "options": ["A", "B", "C", "D"],
+             "correct": 0, "explanation": "e"} for i in range(4)]
+    wp = {"short": {"question": "s?"}, "analytical": {"question": "a?"}}
+    rev, _notes = lm._build_revision(
+        {"exam_qa": [], "recall_cards": []}, {}, {"id": "x"}, ctx, wp,
+        mcqs=mcqs)
+    check(len(rev["flashcards"]) == 3,
+          f"revision tops up to 3 flashcards from mcq_practice "
+          f"(got {len(rev['flashcards'])})")
+    check(rev["flashcards"][0]["q"] == "What happened?",
+          "revision keeps the Q&A card first")
+    check(rev["flashcards"][1]["q"] == "Q0?"
+          and rev["flashcards"][1]["a"] == "A",
+          "revision MCQ fallback uses stem + correct option")
+
+
 def main():
-    ctx = build_ctx()
+    # Fixture-based tests need runs/2026-11-17 (page/questions/
+    # vocab/articles + app-format/data). That run dir only holds a
+    # vocab file (pre-existing gap, Phase 2 notes) — skip those
+    # tests honestly instead of crashing on the missing fixture.
+    # The synthetic tests below still run.
+    needed = [RUN / n for n in (
+        "page-2026-11-17.json", "questions-2026-11-17.json",
+        "vocab-2026-11-17.json", "articles-2026-11-17.json")]
+    needed.append(RUN / "app-format" / "data-2026-11-17.json")
+    if all(p.exists() for p in needed):
+        ctx = build_ctx()
+        test_gk_file(ctx)
+        test_ca03_golden(ctx)
+        test_marker_story(ctx)
+        test_editorial(ctx)
+        test_vocabulary_matching(ctx)
+        test_validate_rejects(ctx)
+        test_degenerate_mcqs(ctx)
+    else:
+        missing = [p.name for p in needed if not p.exists()]
+        print("  SKIP fixture tests: runs/2026-11-17 missing "
+              + ", ".join(missing)
+              + " (pre-existing fixture gap — see PHASE2-NOTES.md)")
     test_helpers()
-    test_gk_file(ctx)
-    test_ca03_golden(ctx)
-    test_marker_story(ctx)
-    test_editorial(ctx)
-    test_vocabulary_matching(ctx)
-    test_validate_rejects(ctx)
-    test_degenerate_mcqs(ctx)
+    test_revision_mcq_fallback()
     print()
     if FAILURES:
         print(f"FAILED: {len(FAILURES)} check(s)")

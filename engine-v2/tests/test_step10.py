@@ -105,6 +105,40 @@ def _prev_words():
              "withstand", "cabinet", "inflation"]]
 
 
+def test_load_previous_words_skips_scratch():
+    """Phase 3 regression (found issue, Phase 2 notes): the old
+    load_previous_words sorted vocab files by PATH, so
+    runs/_scratch-unit-fix/vocab-2026-11-15.json sorted before every
+    dated dir and revision words silently always came from that stale
+    15 Nov scratch file. Only real edition dirs (YYYY-MM-DD, plus
+    -fallback) count now, newest first."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        runs = Path(td)
+        scratch = runs / "_scratch-unit-fix"
+        scratch.mkdir()
+        (scratch / "vocab-2026-11-15.json").write_text(
+            json.dumps({"words": [{"Headword / phrase": "stale-scratch-word"}]}),
+            encoding="utf-8")
+        dated = runs / "2026-11-29"
+        dated.mkdir()
+        (dated / "vocab-2026-11-29.json").write_text(
+            json.dumps({"words": [{"Headword / phrase": "fresh-dated-word"}]}),
+            encoding="utf-8")
+        prev = load_previous_words("2026-11-30", runs_dir=runs,
+                                   editions_dir=runs / "no-such-dir")
+        heads = [r.get("Headword / phrase") for r in prev]
+        check("load_previous_words ignores _scratch* dirs",
+              "stale-scratch-word" not in heads
+              and "fresh-dated-word" in heads, str(heads))
+        # Same-date and future files are still excluded.
+        prev2 = load_previous_words("2026-11-29", runs_dir=runs,
+                                    editions_dir=runs / "no-such-dir")
+        check("load_previous_words excludes same-date vocab",
+              all(r.get("Headword / phrase") != "fresh-dated-word"
+                  for r in prev2), str(prev2))
+
+
 def test_synthetic():
     print("== synthetic items (controlled vocabulary) ==")
     items = synthetic_items()
@@ -335,6 +369,7 @@ def main():
     bank = load_bank()
     print("bank: %d words, %d phrases"
           % (len(bank["words"]), len(bank["phrases"])))
+    test_load_previous_words_skips_scratch()
     test_synthetic()
     test_plural_example()
     test_dedupe_and_enrichment()

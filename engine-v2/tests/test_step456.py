@@ -296,6 +296,35 @@ def test_indian_grouping():
            "action=%s kept=%d" % (chk["action"], chk["facts_kept"]))
 
 
+def test_make_what_value_token():
+    """_make_what must remove the fact's value as a TOKEN, never as a
+    substring: replay 2026-11-30 a290 — value "5" in "According to a
+    2025 report ..." ate the 5 inside 2025, so the fact's "what" read
+    "a 202 report" and the content gate rightly failed the edition
+    on the invented-looking number 202."""
+    print("\n== _make_what value token (2026-11-30 a290) — fixed fixture ==")
+    body = (
+        "According to a 2025 report cited by the Environmental and "
+        "Energy Study Institute, \"large data centres can consume up "
+        "to 5 million gallons per day, equivalent to the water use of "
+        "a town populated by 10,000 to 50,000 people\". The report "
+        "was published in Washington on 28 November 2026.")
+    art = {"id": "a290x", "title": "What to know about SpaceX's plan",
+           "url": "", "published": "2026-11-28T07:40:00+00:00",
+           "body_text": body}
+    res = extract_facts(art)
+    f5 = [f for f in res["facts"] if (f.get("value") or "") == "5"]
+    ok = bool(f5) and "2025" in (f5[0].get("what") or "") \
+        and " 202 " not in (" " + (f5[0].get("what") or "") + " ")
+    record("a290 shape: value 5 removed without mangling 2025",
+           ok, str([(f["value"], f["what"][:60])
+                    for f in res["facts"]]))
+    chk = check({"id": "a290x", "facts": res["facts"]}, body)
+    record("a290 shape: Step 5 passes the extracted facts",
+           chk["ok"], "action=%s kept=%d"
+           % (chk["action"], chk["facts_kept"]))
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -303,6 +332,7 @@ def main():
     print("== Step 4/5/6 tests — %s ==" % TODAY)
     test_facts_en()
     test_indian_grouping()
+    test_make_what_value_token()
     articles = load_articles()
     record("fetched 3 real articles", len(articles) >= 3,
            "%d fetched" % len(articles))
