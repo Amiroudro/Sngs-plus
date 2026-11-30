@@ -138,7 +138,8 @@
     "dedicated": "past participle as adjective ('a dedicated stall'); 28 Nov",
     "shortcomings": "plural noun as printed ('shortcomings of this round'); 28 Nov",
     "outdated": "adjective ('outdated fossil fuel assets'); 29 Nov — precedent: 'dedicated'/'deferred'",
-    "coercing": "present participle as printed ('are coercing Bangladesh into...'); 29 Nov — precedent: 'exploiting'/'alarming'. NOT renamed: silent-e drop means 'coercing' does not contain 'coerce', so renaming fails the validator example-contains-headword check, and no sentence in the live Dhaka Tribune source uses the base form (verified 2026-11-29)."
+    "coercing": "present participle as printed ('are coercing Bangladesh into...'); 29 Nov — precedent: 'exploiting'/'alarming'. NOT renamed: silent-e drop means 'coercing' does not contain 'coerce', so renaming fails the validator example-contains-headword check, and no sentence in the live Dhaka Tribune source uses the base form (verified 2026-11-29).",
+    "crisis": "base noun, not a plural (plural crises); 30 Nov — precedent: 'syllabus'/'stimulus'/'surplus'"
   },
   "notes": [
     "BN key_facts[].original is the raw figure text AS WRITTEN IN THE BN FILE (Bengali text, Bangla digits) -- never the English figure. Reason: tools/validate_bangla.dart scans every string in bn-*.json and flags Latin digits / 'Tk' / English months, so an English original would break Phase 4 validation and no allowlist entry may be added for it. The English figure stays available in the EN story's key_facts for runtime use. The validator enforces this (BN originals must contain no [0-9], no 'Tk', no English month). A one-off patch (2026-11-11, /tmp/fix-bn-originals.py) corrected the 458 BN tiles that the first Phase 5 apply had written with English originals; phase5-data.py now derives BN originals from BN text.",
