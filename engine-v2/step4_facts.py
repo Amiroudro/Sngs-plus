@@ -334,6 +334,27 @@ def _number_matches(sentence):
     return out
 
 
+def _is_compound_modifier(sentence, m):
+    """True when the number match ``m`` is part of a hyphen-glued
+    compound modifier ("11-party alliance", "5-year deal",
+    "3-nation tour"): the number describes the entity, it is not a
+    measured value. Phase 4 (2026-11-29 a317: the fact extractor
+    took "11" from "11-party" as a fact value — the fact line
+    "…referendum: ১১" is meaningless but not false). A number
+    followed by "-" + a letter, or preceded by "-" (the second half
+    of a range like "2024-25" is handled by the year rule, not
+    here), is skipped as a value. The number still counts for
+    sentence scoring (has_number) — only the VALUE is refused."""
+    after = sentence[m.end():m.end() + 2]
+    if after.startswith("-") and len(after) > 1 \
+            and after[1].isalpha():
+        return True
+    if m.start() > 0 and sentence[m.start() - 1] == "-" \
+            and m.start() >= 2 and sentence[m.start() - 2].isalpha():
+        return True
+    return False
+
+
 def _first_value_number(sentence, exclude_span=None):
     """First number as printed, preferring a non-year number.
     Numbers inside ``exclude_span`` (the sentence's date phrase) are
@@ -344,10 +365,14 @@ def _first_value_number(sentence, exclude_span=None):
     for m in nums:
         if exclude_span and exclude_span[0] <= m.start() < exclude_span[1]:
             continue
+        if _is_compound_modifier(sentence, m):
+            continue
         if not YEAR_RE.fullmatch(norm_bangla(m.group(0))):
             return m.group(0)
     for m in nums:
         if exclude_span and exclude_span[0] <= m.start() < exclude_span[1]:
+            continue
+        if _is_compound_modifier(sentence, m):
             continue
         if not YEAR_RE.fullmatch(norm_bangla(m.group(0))):
             return m.group(0)
@@ -420,8 +445,17 @@ def _make_what(sentence, value, unit, date_phrase):
         s = s.replace(date_phrase, " ", 1)
     if value:
         # "15-year" -> "year": drop a hyphen glued to the removed number.
-        s = s.replace(value + "-", " ", 1).replace("-" + value, " ", 1)
-        s = s.replace(value, " ", 1)
+        # The value is removed as a TOKEN, never as a substring:
+        # value "5" in "According to a 2025 report ..." must not eat
+        # the 5 inside 2025 (replay 30 Nov a290: the fact's "what"
+        # read "a 202 report", and the gate rightly failed the
+        # edition on the invented-looking number 202).
+        s = re.sub(r"(?<![0-9])" + re.escape(value) + r"-(?![0-9])",
+                   " ", s, count=1)
+        s = re.sub(r"(?<![0-9])-\s*" + re.escape(value) + r"(?![0-9])",
+                   " ", s, count=1)
+        s = re.sub(r"(?<![0-9])" + re.escape(value) + r"(?![0-9])",
+                   " ", s, count=1)
         # A currency prefix left behind ("Tk50,000" -> "Tk").
         s = re.sub(r"\bTk\b", " ", s, count=1)
     if unit:
@@ -579,6 +613,41 @@ def _is_chrome(sentence):
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
+def _trim_long_quote(sent, terms, max_len=500):
+    """A dump-quote guard (Phase 3, found issue in Phase 2 notes):
+    occasionally a whole article paragraph lands as one fact's quote
+    (a line with no terminal punctuation). A quote over 500 chars is
+    trimmed to a verbatim window (<= max_len) centred on the first
+    number or topic term in the sentence — still an exact substring
+    of the article, so the Step 5 verbatim check still passes, and
+    Step 6 can no longer append a dozen numbers from one dump-quote.
+    Short sentences are returned unchanged."""
+    sent = sent or ""
+    if len(sent) <= max_len:
+        return sent
+    low = sent.lower()
+    anchors = []
+    m = re.search(r"[0-9\u09e6-\u09ef]+(?:[,.][0-9\u09e6-\u09ef]+)*", sent)
+    if m:
+        anchors.append(m.start())
+    for term in (terms or []):
+        i = low.find(str(term).lower())
+        if i >= 0:
+            anchors.append(i)
+    centre = min(anchors) if anchors else len(sent) // 2
+    start = max(0, centre - 200)
+    end = min(len(sent), start + max_len)
+    if start > 0:
+        sp = sent.find(" ", start)
+        if sp != -1 and sp < centre:
+            start = sp + 1
+    if end < len(sent):
+        sp = sent.rfind(" ", 0, end)
+        if sp > centre:
+            end = sp
+    return sent[start:end].strip()
+
+
 def extract_facts(article, max_facts=5):
     """Extract up to ``max_facts`` facts from an article dict.
 
@@ -638,7 +707,7 @@ def extract_facts(article, max_facts=5):
             "unit": unit,
             "date": date_iso,
             "status": _status_for(core),
-            "quote": sent,
+            "quote": _trim_long_quote(sent, terms),
         })
 
     return {

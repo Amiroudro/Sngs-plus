@@ -34,8 +34,17 @@ as `python3 <module>.py` from that directory.
   are never fetched, so theirs is ""); "" means the app shows a
   designed typographic banner instead. Present on every article
   ("" when absent), never null.
-- `body_text`: filled ONLY for Step-3-kept articles (Step 4 fetches it).
-  Empty string otherwise. `body_error` explains a failed fetch.
+- `body_text`: Phase 3 — Step 1b fetches the full body for every
+  cluster MAIN before Step 3 decides (16 workers, 12 s timeout, 1
+  attempt; `bodies-<date>.json` records the fetch). A candidate with
+  no fetchable body is REJECTED by Step 3 with the reason recorded —
+  never scored on a headline alone. Step 4 reuses the fetched body
+  and only re-fetches kept articles that lack one. `body_error`
+  explains a failed fetch (e.g. "HTTP 403", "no direct URL",
+  "robots.txt disallows", "empty body"). Some sources 403 from this
+  VM (Jugantor, BSS, Dhaka Tribune, Ittefaq, Jago News 24, Bangla
+  Tribune) — their stories can never reach the page under the
+  no-body rule; the run report says so with counts, never silently.
 
 ## Step 1 outputs (runs/<date>/)
 - `articles-<date>.json`: {"date", "collected", "articles": [...]}
@@ -45,6 +54,13 @@ as `python3 <module>.py` from that directory.
   `engine-v2/state/sources.json` across runs so dead sources stay visible).
 - `clusters-<date>.json`: [{"members": [ids], "main_id": "...",
   "size": N}] — cluster size is informational only, never used by later steps.
+- `bodies-<date>.json` (Phase 3, Step 1b): the body-fetch record for
+  all cluster mains — {ok, tried, seconds, errors{}} plus, in
+  `decisions-<date>.json`, per-cluster records {members, main_id,
+  size, winner_reason, dropped_members}: the main is re-picked after
+  the fetch (has-body first, then source tier / direct URL / earliest
+  / most detailed, then longest body), so the kept representative is
+  the fullest body from the most authoritative source.
 
 ## Step 2 output (article + two fields)
 - `priority`: "normal" | "low"
@@ -57,7 +73,13 @@ as `python3 <module>.py` from that directory.
 {"id": "a001", "decision": "keep|maybe|reject", "score": 0|1|2|3,
  "topic_primary": "BD-GOV", "topic_secondary": "INT-ORG",
  "evidence_quote": "exact substring of headline/summary",
- "reason": "one line"}
+ "reason": "one line",
+ "dimensions": {"exam_relevance": 0|1|2|3, "consequence": 0|1|2|3,
+                "verifiability": 0|1|2|3, "durability": 0|1|2|3} | null,
+ "dimension_quotes": {"exam_relevance": "...", ...} | null,
+ "total_score": 0-12 | null, "verifiable_facts": 0-9 | null,
+ "scoring": "body" | "headline-only (fallback)",
+ "body_chars": 1234}
 ```
 - `topic_primary`: "" when decision is reject (score 0) or maybe with no
   named topic (score 1). `topic_secondary`: "" unless a second topic
@@ -66,8 +88,51 @@ as `python3 <module>.py` from that directory.
   quote that is a verbatim substring of the headline + summary text.
 - The decider reads the rubric, topics and lexicon from RULES.md at
   runtime (via `rules_loader.py`) — no hardcoded topic lists in code.
-  Topics: 10 (BD-GOV, BD-ECO, BD-BANK, BD-NATL, INT-ORG,
-  INT-REL, ENV, SCI, SPORT, PEOPLE).
+  Topics: 17 (the 10 above + NEW-AGRI, NEW-HEALTH, NEW-EDU, NEW-ENERGY,
+  NEW-INFRA, NEW-GEO, NEW-ETHICS — Phase 0 calibration: syllabus areas
+  the exam asks about). Topic weights (RULES.md, 50th BCS pattern:
+  International Affairs, Math and Ethics weighted UP) map each topic
+  to 0.04–1.00 and feed the exam-relevance dimension.
+- **Four-dimension scoring (Phase 3, replaces the 0–3 headline-keyword
+  rubric).** Body mode (the article carries a non-empty `body_text`,
+  fetched in Step 1b): the legacy rubric still runs on title + full
+  body (800-word cap) and the edge rules still apply first; then four
+  dimensions are scored 0–3, each with its own verbatim body evidence
+  quote in `dimension_quotes`: (a) EXAM RELEVANCE — LEAD-ANCHORED
+  (calibration 2026-11-30, replays 1–2): legacy score 3 AND a Strong
+  hit in the LEAD (headline + first 200 words) AND topic weight
+  ≥ 0.20 → 3; a Strong hit in the lead, or legacy 3 → 2;
+  Support-only → 1;
+  (b) CONSEQUENCE — read off the headline + first 200 words (the
+  lead), not the whole body and not just the first two sentences
+  (calibration 2026-11-30, replays 1–2): the story changes a law,
+  rate, treaty, budget, appointment or official statistic
+  (score-3 pattern → 3; approval verb + decision noun → 2; action
+  verb or decision noun → 1);
+  (c) VERIFIABILITY — ≥2 number-bearing topic sentences → 3, 1 → 2,
+  numbers without a topic sentence → 1, none → 0; (d) DURABILITY —
+  follows consequence (3→3, 2→2, keep + date → 1). `total_score` is
+  the sum (0–12) and maps back to the legacy score (≥9→3, 8→2,
+  6–7→1, ≤5→0 — keep floor 8, calibration 2026-11-30, replay 1);
+  a keep also needs verifiability ≥2 AND a named syllabus topic
+  (topic_primary non-empty) or it is demoted to maybe (replay 3:
+  six topic-less stories kept at total 8).
+  `verifiable_facts` (count) is recorded too: Step 7 uses it as the
+  ranking tiebreak after `total_score` (more verified facts = more
+  substantial story). No-body mode (`body_text` present but empty,
+  WITH a non-empty `body_error` — a fetch was attempted and
+  failed): REJECT, reason "no fetchable full body: <error>" — never
+  headline-scored. Empty body + EMPTY `body_error` means no fetch
+  was ever attempted (editorial articles, which Step 1b never
+  fetches, and unit-test articles): headline-only fallback, NOT a
+  reject — the মতামত slot is scored this way by design
+  (calibration 2026-11-30, replay 1: all 26 editorials rejected
+  before this fix, and the converter then failed for lack of an
+  editorial story). Headline-only fallback (no `body_text` key at
+  all — unit tests, editorial scoring): the pre-Phase-3 rubric
+  unchanged, marked `scoring: "headline-only (fallback)"`,
+  `dimensions: null`. Every decision keeps its reason + verbatim
+  evidence quote, so each choice is auditable.
 - **Support-only cap (Decision 4, 2026-11-15):** a hit on Support terms
   only (no Strong term matched in any topic) scores at most 1 (maybe),
   for ALL topics. Exempt: a crime/accident story rescued by an
@@ -160,8 +225,19 @@ brackets. Bengali digits in Bangla text.
   `image_url` is carried through from the article record (Step 1
   og:image, URL only); "" when the article has none.
 - Sections in the RULES.md order, empty ones omitted. Max 15 full items.
-- **Page order (Decision 5, 2026-11-15): score desc, then newest first**
-  (by published time); collection order breaks exact ties only.
+- **Page order (Decision 5, 2026-11-15; Phase 3): score desc, then
+  newest first** (by published time); the ranking key uses
+  `total_score` first when present (four-dimension order), then the
+  `verifiable_facts` count, then the legacy score, then newest. The order is recorded on the page as
+  `selection_order`: [{id, score, total_score, verifiable_facts,
+  topic_primary}] in rank order; `at_a_glance` follows the same order. Sections group
+  by topic in RULES.md order — a flat section scan is NOT the rank
+  order; within one section the rank order is preserved.
+- **Balance (Phase 3):** at most `MAX_PER_TOPIC` (RULES.md Step 7,
+  default 3) full items per `topic_primary`, taken in score order;
+  the rest are deferred to the maybe list. The page records
+  `balance`: {max_per_topic, per_topic, deferred_ids}. The cap is
+  tunable via `build_page(..., max_per_topic_n=N)`.
 - **Focus paragraph (Proposal 7, 2026-11-15):** for score-3 items
   only, an optional `focus_paragraph` field — 3–4 sentences built ONLY
   from the item's verified fact list + its [পটভূমি] line, shape
@@ -189,13 +265,30 @@ brackets. Bengali digits in Bangla text.
   The engine outputs the key in canonical order and NEVER shuffles —
   the app shuffles at render time.
 - **Analytical (Proposal 9, 2026-11-15):** at most 2 per edition, only
-  from score-3 items: {"id","question","answer","fact_id",
+  from score-3 items ON THE PAGE (in selection_order — replay 3
+  built a122-aq1/a070-aq1 from score-3 items the balance cap had
+  deferred off the page, failing gate check 14): {"id","question","answer","fact_id",
   "source_quote","kind": "analytical","is_analysis": true,
   "checked": true}. The stem asks for an implication or a solution;
   the answer restates the item's own fact quotes + its [পটভূমি] line
   only, prefixed "বিশ্লেষণ (তথ্যের ভিত্তিতে, নতুন তথ্য নয়)". No
   analytical question is emitted when the item has fewer than 2 facts
   or no why line. Analytical questions are NOT SRS cards.
+- **Reasoning (Phase 3 — Bank 2026 honest first step):** at most 2
+  per edition, only from score-3 items ON THE PAGE (same page-only
+  discipline as analytical — every MCQ must trace to a story in the
+  same edition): a data-comparison MCQ built
+  ONLY from two verified numeric facts of the SAME story, same unit
+  (percents comparable), distinct values, both quotes passing the
+  Step 5 verbatim check. The stem states both numbers with their
+  story context; the four options are comparison statements ("A
+  greater than B", "B greater than A", "A and B equal", "the two
+  cannot be compared"), exactly one true, key in canonical order ক.
+  {kind: "reasoning", is_analysis: true, checked: true}, labelled in
+  Bengali as analytical (তথ্য-তুলনা). Reasoning MCQs are NOT SRS
+  cards and are NOT part of the converted 25 recall MCQs. The full
+  Analytical Skill + Banking Knowledge gap is a DESIGNED gap for
+  Phase 4 — never faked (see PHASE3-NOTES.md).
 
 ## Step 9 SRS state (runs/<date>/srs-<date>.json)
 ```json
@@ -244,7 +337,18 @@ brackets. Bengali digits in Bangla text.
   filled by invention.
 - Revision words are copied verbatim from the previous editions' word
   lists (last v2 dry-run vocab, else the v1 editions dir), excluding
-  today's 20 words.
+  today's 20 words. Phase 3 fix: `load_previous_words` only counts
+  real edition dirs (YYYY-MM-DD, plus -fallback), newest first — the
+  old path-sorted glob let `runs/_scratch-unit-fix/` win and revision
+  words silently always came from a stale 15 Nov scratch file.
+- **Page preference (Phase 3, arrangement):** `build_vocab(...,
+  page_ids=[...15 page ids])` cites a word/phrase from a PAGE story
+  whenever it occurs in one (hits are ordered page-first); non-page
+  hits are the backfill only. The learning module's vocabulary
+  section matches words to stories by headline/URL, so a word cited
+  from a kept-but-unpaged story attaches to no story (live 30 Nov:
+  14/20 words, 12/15 stories empty). Stats add `words_from_page` /
+  `phrases_from_page` (live 30 Nov replay: 19/20 and 8/10).
 
 ## Shared helpers (common.py)
 - `fetch(url, timeout)` / `fetch_text(url)` with the Nirjas UA.
@@ -271,11 +375,37 @@ means nothing for v2.
 **Auto-publish grant (Rudro 2026-11-15, delegated — "other thing do
 yourself"; extended 2026-11-15 23:31 by Rudro's tap to cover Edition
 11 too):** for ALL v2 editions from Edition 11 onward, an edition
-passing 15/15 may auto-publish with approval reviewer "auto-15/15
-(Rudro's rule 2026-11-15)". There is no first-edition human gate.
-The grant covers auto-publish only; it does not cover the cron flip
-(timed for Edition 11, see `CRON_INSTRUCTIONS_V2.md`) or the tracker
-reset (to 0 at the first v2 edition, Edition 11 = v2 Day 1).
+passing the full gate may auto-publish with approval reviewer
+"auto-15/15 (Rudro's rule 2026-11-15)". There is no first-edition
+human gate. The grant covers auto-publish only; it does not cover
+the cron flip (timed for Edition 11, see `CRON_INSTRUCTIONS_V2.md`)
+or the tracker reset (to 0 at the first v2 edition, Edition 11 =
+v2 Day 1). **Phase 3 flag:** the gate is now 16 checks (check 16,
+content gate, added 2026-11-30); auto-publish now requires 16/16
+and the reviewer label "auto-15/15" is kept only as the historical
+name of the grant. Whether the 2026-11-15 grant covers the 16-check
+gate needs Rudro's confirmation — see PHASE3-NOTES.md.
+
+**Check 16 — content gate (Phase 3, 2026-11-30):**
+`engine-v2/content_gate.py`, run by `run_v2.py` after the items
+file is written; writes `runs/<date>/content-gate-<date>.json` and
+`publish_v2.py` check 16 reads it (a missing/unreadable file
+FAILS). It checks, per page item and per MCQ: every number and
+date in the rendered story text (headline, fact lines,
+why_important, focus paragraph) appears in the story's quoted
+source body; a number that is a forecast in the source (fact status
+forecast/proposed/scheduled, or every body occurrence hedged) must
+not be stated as fact — the Edition 20 regression ("GDP growth hits
+25-year low of 3.2%", the IMF's FY2026-27 forecast stated as fact);
+every MCQ (recall/analytical/reasoning) traces to a page story in
+the same edition, its source quote verbatim in that story's body,
+and the numbers in its stem + KEY option + key's why_wrong appear
+in the body. Distractor numbers are NOT checked (close-value
+distractors are wrong answers by design). A content-check failure
+stops the edition at the human gate with the offending claim named
+— never auto-publish a failing edition. Regression test:
+`tests/test_content_gate.py` (GDP shape + clean live 29/30 Nov
+editions, 0 failures).
 
 **Pass definition:** ALL numbered checks pass. One failure stops the
 edition at the human gate — no publish, no sync, no partial fix by
@@ -285,7 +415,8 @@ check pass (same rule as v1's importer: "never edit the draft JSON by
 hand to make a check pass", PHASE2_RUNBOOK §3).
 
 **Where the gate runs:** a new script, `engine-v2/publish_v2.py`
-(built 2026-11-15; gate 15/15 on the 15 Nov dry-run). `--check` reads
+(built 2026-11-15; gate 16/16 since the Phase 3 content check;
+15/15 on the 15 Nov dry-run under the old 15-check gate). `--check` reads
 the v2 run outputs in `engine-v2/runs/<date>/` AND the converted
 app-format file `editions/data-<date>.json`, and writes
 `engine-v2/runs/<date>/review-v2-<date>.json` with one result per check

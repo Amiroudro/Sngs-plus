@@ -216,23 +216,45 @@ def _phrase_enrichment(p, curated_phrases, enr_phrases):
     }
 
 
-def load_previous_words(date, runs_dir=None, editions_dir=EDITIONS_DIR):
+def load_previous_words(date, runs_dir=None, editions_dir=EDITIONS_DIR,
+                        limit=5):
     """Previous editions' word lists, newest edition first.
 
     Prefers v2 dry-run vocab files (runs/<date>/vocab-<date>.json),
     falls back to the v1 editions dir (data-<date>.json). Returns a
     flat list of v1-shaped word records, deduped by headword, newest
     occurrence kept. Only editions dated before `date` are used.
+
+    Accumulates across editions until `limit` words (Phase 3 fix,
+    replay 30 Nov): the old code returned after the FIRST non-empty
+    vocab file, so when the newest previous edition was thin (29 Nov
+    had exactly 1 word, "endure") revision came out SHORT (1 of 5)
+    even though older editions had words to spare.
     """
     out, seen = [], set()
     # v2 dry-run vocab files first.
+    # Phase 3 fix (found issue, Phase 2 notes): the old glob sorted by
+    # PATH, so runs/_scratch-unit-fix/vocab-2026-11-15.json sorted
+    # before every dated dir ("_" > digits) and revision words
+    # silently always came from that stale 15 Nov scratch file (live
+    # 30 Nov revision words decision/expect/data/factory/market are
+    # from it). Only real edition dirs count now (YYYY-MM-DD, plus
+    # YYYY-MM-DD-fallback), ordered by the vocab file's own date,
+    # newest first.
     if runs_dir is not None:
         rd = Path(runs_dir)
         if rd.is_dir():
-            for f in sorted(rd.glob("*/vocab-*.json"), reverse=True):
+            cands = []
+            for f in rd.glob("*/vocab-*.json"):
+                if not re.match(r"^\d{4}-\d{2}-\d{2}(-fallback)?$",
+                                f.parent.name):
+                    continue
                 m = re.search(r"vocab-(\d{4}-\d{2}-\d{2})\.json$", f.name)
                 if not m or m.group(1) >= date:
                     continue
+                cands.append((m.group(1), str(f), f))
+            for _d, _s, f in sorted(cands, reverse=True):
+                m = re.search(r"vocab-(\d{4}-\d{2}-\d{2})\.json$", f.name)
                 try:
                     data = json.loads(f.read_text(encoding="utf-8"))
                 except Exception:
@@ -242,7 +264,7 @@ def load_previous_words(date, runs_dir=None, editions_dir=EDITIONS_DIR):
                     if k and k not in seen:
                         seen.add(k)
                         out.append(rec)
-                if out:
+                if len(out) >= limit:
                     return out
     # v1 editions dir.
     d = Path(editions_dir)
@@ -260,7 +282,7 @@ def load_previous_words(date, runs_dir=None, editions_dir=EDITIONS_DIR):
                 if k and k not in seen:
                     seen.add(k)
                     out.append(rec)
-            if out:
+            if len(out) >= limit:
                 return out
     return out
 
@@ -366,12 +388,21 @@ def _find_examples(phrase_re, quotes, body, n=2):
 
 
 def build_vocab(items, date, runs_dir=None, editions_dir=EDITIONS_DIR,
-                bank=None, previous_words=None):
+                bank=None, previous_words=None, page_ids=None):
     """Build the vocabulary lists from kept (final) items.
 
     items: Step 5/6 final_items — each with facts[{quote}], body_text,
     headline, source, url, date. Returns {"date", "words", "phrases",
     "revision_words", "stats"} in the v1 app contract shape.
+
+    page_ids (Phase 3, arrangement fix): the 15 page-story ids.
+    A word/phrase is cited from a PAGE story whenever it occurs in
+    one — the learning module's vocabulary section matches words to
+    stories by headline/URL, so a word cited from a kept-but-unpaged
+    story attaches to no story at all (live 30 Nov: 14 of 20 words
+    cited non-page stories, and 12 of 15 stories showed an empty
+    vocabulary section). Non-page hits are still the backfill when a
+    word occurs in no page story, so the 20/10 counts are kept.
     """
     bank = bank or load_bank()
     curated_words, curated_phrases = load_enrichment()
@@ -379,9 +410,13 @@ def build_vocab(items, date, runs_dir=None, editions_dir=EDITIONS_DIR,
     prev_words, prev_phrases = load_previous_headwords(
         date, runs_dir=runs_dir, editions_dir=editions_dir)
 
-    # Per-item text, computed once.
+    # Per-item text, computed once. Page items first (stable):
+    # hits[0] is then a page story whenever the word occurs in one.
+    page_ids = set(page_ids or [])
+    ordered_items = sorted(
+        items, key=lambda it: 0 if it.get("id") in page_ids else 1)
     per_item = []
-    for it in items:
+    for it in ordered_items:
         search, quotes, body = _item_text(it)
         per_item.append((it, search, quotes, body))
 
@@ -500,10 +535,20 @@ def build_vocab(items, date, runs_dir=None, editions_dir=EDITIONS_DIR,
         if len(revision) == N_REVISION:
             break
 
+    # How many words/phrases were cited from a page story (the
+    # learning module can only attach those to a story).
+    _page_hls = {it.get("headline", "") for it in items
+                 if it.get("id") in page_ids}
     stats = {"bank_words": len(bank.get("words", [])),
              "bank_phrases": len(bank.get("phrases", [])),
              "matched_words": len(matched),
              "matched_phrases": len(matched_ph),
+             "words_from_page": sum(
+                 1 for w in words
+                 if w.get("Article headline", "") in _page_hls),
+             "phrases_from_page": sum(
+                 1 for ph in phrases
+                 if ph.get("Article headline", "") in _page_hls),
              "deduped_words": len(matched) - len(deduped_words),
              "deduped_phrases": len(matched_ph) - len(deduped_phrases),
              "words": len(words),

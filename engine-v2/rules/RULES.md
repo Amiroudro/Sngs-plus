@@ -42,8 +42,8 @@ order, rpo, election observation, নির্বাচন পর্যবেক
 Support: president, রাষ্ট্রপতি, prime minister, প্রধানমন্ত্রী,
 chief adviser, প্রধান উপদেষ্টা, adviser, উপদেষ্টা, ministry,
 মন্ত্রণালয়, minister, মন্ত্রী, law, আইন, judiciary, বিচার বিভাগ,
-court directive, আদালতের নির্দেশ, election, নির্বাচন, voter,
-ভোটার, polling, ভোটগ্রহণ, commission, কমিশন, secretary, সচিব,
+court directive, আদালতের নির্দেশ, election, নির্বাচন, vote, ভোট,
+voter, ভোটার, polling, ভোটগ্রহণ, commission, কমিশন, secretary, সচিব,
 appointment, নিয়োগ, policy, নীতি, directive, নির্দেশনা
 
 ### TOPIC BD-ECO
@@ -123,7 +123,8 @@ Support: united states, যুক্তরাষ্ট্র, china, চীন, 
 india, ভারত, japan, জাপান, united kingdom, যুক্তরাজ্য, bilateral,
 দ্বিপাক্ষিক, diplomatic, কূটনৈতিক, foreign minister, পররাষ্ট্রমন্ত্রী,
 embassy, দূতাবাস, visit, সফর, relations, সম্পর্ক, deal, চুক্তি,
-talks, আলোচনা, border, সীমান্ত
+talks, আলোচনা, border, সীমান্ত, election, নির্বাচন, vote, ভোট,
+voter, ভোটার, parliament, সংসদ
 
 ### TOPIC ENV
 What counts: climate change, major disasters (name, date, size, deaths).
@@ -171,23 +172,156 @@ Support: award, পুরস্কার, appointment, নিয়োগ, birth
 anniversary, বার্ষিকী, celebrity, তারকা, leader, নেতা, scientist,
 বিজ্ঞানী, writer, লেখক, artist, শিল্পী
 
+
+### TOPIC NEW-AGRI
+What counts: agriculture, food security, crops, fisheries, livestock, irrigation, fertiliser.
+NOT this: a single market's price of one item.
+Strong: food security, খাদ্য নিরাপত্তা, bumper harvest, বাম্পার ফলন, crop production, ফসল উৎপাদন, fisheries, মৎস্য, livestock, প্রাণিসম্পদ, irrigation, সেচ, fertiliser, সার, paddy, ধান, aman paddy, আমন ধান, boro paddy, বোরো ধান
+Support: farmer, কৃষক, harvest, ফসল, rice, চাল, wheat, গম, seed, বীজ, subsidy, ভর্তুকি, agricultural loan, কৃষি ঋণ, food grain, খাদ্যশস্য
+
+### TOPIC NEW-HEALTH
+What counts: health systems, hospitals, public health, doctors, medicines, vaccination.
+NOT this: a single disease outbreak with no system angle (that is SCI).
+Strong: public health, জনস্বাস্থ্য, health services, স্বাস্থ্যসেবা, health ministry, স্বাস্থ্য মন্ত্রণালয়, hospital, হাসপাতাল, doctor shortage, চিকিৎসক সংকট, vaccination campaign, টিকাদান কর্মসূচি, medicine price, ওষুধের দাম, health insurance, স্বাস্থ্য বীমা
+Support: health, স্বাস্থ্য, patient, রোগী, treatment, চিকিৎসা, clinic, ক্লিনিক, doctor, চিকিৎসক, medicine, ওষুধ, nurse, নার্স, medical college, মেডিকেল কলেজ
+
+### TOPIC NEW-EDU
+What counts: education system, curriculum, textbooks, schools, universities, public exams, teachers.
+NOT this: a single coaching-centre advertisement or a single school event.
+Strong: education ministry, শিক্ষা মন্ত্রণালয়, curriculum, পাঠ্যক্রম, textbook, পাঠ্যবই, public exam, পাবলিক পরীক্ষা, board exam, বোর্ড পরীক্ষা, university, বিশ্ববিদ্যালয়, admission test, ভর্তি পরীক্ষা, teacher recruitment, শিক্ষক নিয়োগ, primary education, প্রাথমিক শিক্ষা
+Support: student, শিক্ষার্থী, education, শিক্ষা, school, বিদ্যালয়, college, কলেজ, teacher, শিক্ষক, exam, পরীক্ষা, scholarship, বৃত্তি, literacy, সাক্ষরতা
+
+### TOPIC NEW-ENERGY
+What counts: power, gas, fuel, electricity supply, nuclear/solar/renewable power generation.
+NOT this: a single day's load-shedding in one district with no policy angle.
+Strong: power plant, বিদ্যুৎকেন্দ্র, electricity, বিদ্যুৎ, gas supply, গ্যাস সরবরাহ, fuel price, জ্বালানির দাম, oil price, তেলের দাম, nuclear power, পারমাণবিক বিদ্যুৎ, solar power, সৌর বিদ্যুৎ, power generation, বিদ্যুৎ উৎপাদন, energy crisis, জ্বালানি সংকট
+Support: energy, জ্বালানি, grid, গ্রিড, load shedding, লোডশেডিং, gas, গ্যাস, fuel, জ্বালানি, petroleum, পেট্রোলিয়াম
+
+### TOPIC NEW-INFRA
+What counts: bridges, metro rail, ports, railways, highways, airports, major infrastructure projects.
+NOT this: a single road repair in one locality.
+Strong: padma bridge, পদ্মা সেতু, metro rail, মেট্রোরেল, expressway, এক্সপ্রেসওয়ে, port, বন্দর, railway, রেলওয়ে, highway, মহাসড়ক, bridge, সেতু, tunnel, টানেল, airport, বিমানবন্দর, jamuna bridge, যমুনা সেতু
+Support: infrastructure, অবকাঠামো, road, সড়ক, construction, নির্মাণ, mega project, মেগা প্রকল্প, flyover, ফ্লাইওভার
+
+### TOPIC NEW-GEO
+What counts: physical geography — rivers, mountains, maps, latitude/longitude, monsoon, rainfall, climate zones, deltas.
+NOT this: a weather forecast for one day.
+Strong: latitude, অক্ষাংশ, longitude, দ্রাঘিমাংশ, river, নদী, mountain, পর্বত, monsoon, মৌসুমি, rainfall, বৃষ্টিপাত, climate zone, জলবায়ু অঞ্চল, delta, বদ্বীপ, map, মানচিত্র, cyclone track, ঘূর্ণিঝড়ের গতিপথ
+Support: geography, ভূগোল, region, অঞ্চল, coast, উপকূল, island, দ্বীপ, terrain, ভূখণ্ড, natural hazard, প্রাকৃতিক দুর্যোগ
+
+### TOPIC NEW-ETHICS
+What counts: ethics, values, good governance, corruption, transparency, accountability.
+NOT this: a single allegation against one person with no finding or action.
+Strong: corruption, দুর্নীতি, transparency, স্বচ্ছতা, good governance, সুশাসন, accountability, জবাবদিহি, anti-corruption commission, দুর্নীতি দমন কমিশন, bribery, ঘুষ, ethics, নৈতিকতা, integrity, সততা, embezzlement, আত্মসাৎ
+Support: governance, শাসন, reform, সংস্কার, audit, নিরীক্ষা, public service, জনসেবা, values, মূল্যবোধ, code of conduct, আচরণবিধি
+
 ---
 
-## RUBRIC (Step 3)
+## TOPIC WEIGHTS (Phase 3 — 50th BCS pattern)
 
-Score the article on headline + first 200 words only.
+Exam relevance weights from `~/workspace/pyq-bank/analysis/topic-weights.json`
+(4,233 analysed questions, 2023–2026 window), re-based to the 50th BCS
+syllabus target, NOT the historical average: International Affairs
+(INT-REL, INT-ORG), Math and Ethics are the three subjects the 50th
+raises (+5 each), so INT-REL / INT-ORG and NEW-ETHICS are weighted UP
+below. Math has no news topic — it is served by the analytical /
+data-reasoning questions (Step 8), not by topic weight. Format: one
+`TOPIC = weight` line per topic; the decider reads this at runtime.
 
-- **0 = unrelated.** No named topic is supported. Reject.
-- **1 = same broad area, no named topic.** Maybe.
-- **2 = clearly supports a named topic.** Keep (brief format in Step 7).
-- **3 = directly on a topic AND likely to be asked.** New law/ordinance/
-  commission, treaty, appointment to a constitutional or major economic
-  body, official statistic, development involving a named international
-  organisation, or a first / record / ranking with a number and a date.
-  (A ranking scores 3 only when it states Bangladesh's position — see
-  the awards/rankings rule below.) Keep (longer format in Step 7).
+SCI = 1.00
+BD-NATL = 0.52
+BD-BANK = 0.37
+INT-REL = 0.45
+BD-ECO = 0.35
+INT-ORG = 0.30
+NEW-ETHICS = 0.30
+BD-GOV = 0.21
+ENV = 0.16
+NEW-GEO = 0.13
+PEOPLE = 0.11
+NEW-ENERGY = 0.11
+NEW-AGRI = 0.08
+NEW-EDU = 0.08
+SPORT = 0.06
+NEW-INFRA = 0.05
+NEW-HEALTH = 0.04
 
-Decisions: keep = 2 or 3. maybe = 1. reject = 0.
+---
+
+## RUBRIC (Step 3) — FOUR-DIMENSION SCORING (Phase 3)
+
+Score the article on the FULL BODY (fetched before deciding — Step 1
+bodies for cluster mains; a candidate with no fetchable full body is
+rejected, never scored on a headline alone). Each dimension is 0–3 and
+carries its own verbatim evidence quote from the body:
+
+- **(a) EXAM RELEVANCE (0–3)** — the story maps to a syllabus topic
+  via the TOPIC WEIGHTS above (50th BCS pattern). The relevance
+  is LEAD-ANCHORED (calibration 2026-11-30, replays 1–2): a Strong
+  hit anywhere in an 800-word body made every substantive article
+  score 2 (replay 1), but a Strong hit in the headline alone is
+  too rare — only 2 items scored relevance 3 and keeps collapsed
+  to 23 (replay 2). The lead window is the headline + the first 200
+  words of the body (the old rubric's own window), where the story
+  states what it is about. 3 = a Strong-term hit in the LEAD +
+  legacy score 3 + topic weight >= 0.20 (the floor: BD-GOV
+  calibrates at 0.21 and is a core prelim subject, so the floor is
+  0.20, not 0.30); 2 = a Strong hit in the lead, or legacy 3 on
+  the body; 1 = a Support hit only / same broad area, no named
+  topic; 0 = no topic supported.
+- **(b) CONSEQUENCE (0–3)** — the story changes something, read off
+  the HEADLINE + first 200 words of the body (the lead), not the
+  whole body and not just the first two sentences (calibration
+  2026-11-30, replays 1–2: decision language anywhere in an
+  800-word body made every article score 2; the two-sentence lede
+  made almost everything score 0 — consequence 0 for 1,262 of
+  1,455). 3 = a law, rate, treaty, budget, appointment or official
+  statistic is decided or published in the lead; 2 = a decision is
+  announced or a policy is proposed with a named instrument in the
+  lead; 1 = a development with no decision yet; 0 = no consequence
+  (a statement, a routine event).
+- **(c) VERIFIABILITY (0–3)** — 3 = at least 2 facts with exact quotes
+  from the body (number/date/name each traceable to a quoted line);
+  2 = 1 verified fact with a quote; 1 = claims with no exact quote;
+  0 = nothing checkable.
+- **(d) DURABILITY (0–3)** — 3 = the story still matters at exam
+  time (a law, a treaty, an institution, a statistic candidates will
+  be asked); 2 = matters for weeks (a budget, a policy, a major
+  appointment); 1 = matters for days (a single event, a match, a
+  visit); 0 = gone tomorrow (gossip, a routine statement).
+
+Total = (a) + (b) + (c) + (d), 0–12. Legacy score kept for the
+downstream steps: total >= 9 -> legacy 3; total 8 -> legacy 2;
+total 6–7 -> legacy 1 (maybe); total <= 5 -> legacy 0 (reject).
+A keep ALSO needs a named syllabus topic and verifiability >= 2:
+a story that matched no topic in the lead window (legacy "maybe 1,
+no named topic") is a maybe whatever its total (replay 3: six
+topic-less stories kept at total 8 — a car launch, a school
+association, a local election, a mutual-fund dividend, a police
+crackdown, a garment-industry conspiracy).
+The keep floor is 8, not 6 (calibration 2026-11-30, replay 1):
+totals 6–7 are the "mentions the topic somewhere" cluster (234
+items; the distribution is bimodal with a valley at 8). Keeping at
+6 tripled the kept set (393 vs the live 119) and blew up downstream
+volume (3,026 SRS cards vs 548 live). A keep also needs
+verifiability >= 2 or it is demoted to maybe.
+A keep ALSO needs (c) >= 2 (at least 1 verified fact with a quote)
+and a non-empty evidence quote that is a verbatim substring of the
+full body (or, when no body was fetched, of headline + summary —
+see the no-body fallback below). Decisions: keep = legacy 2 or 3.
+maybe = legacy 1. reject = legacy 0.
+
+**No-body rule (pipeline-enforced):** in the daily pipeline the
+collector fetches the full body for every cluster main before Step 3
+runs; a main whose body cannot be fetched (unreachable source,
+robots.txt disallow, no direct URL, fetch error) is rejected with
+reason "no fetchable full body" and the failure is recorded in the
+decisions file and the run report — never scored on a headline
+alone. `decide()` itself, called with an article that carries no
+`body_text` key at all (unit tests, editorial scoring), falls back
+to the pre-Phase-3 headline + first-200-words rubric and marks the
+decision `scoring: "headline-only (fallback)"` so the fallback is
+visible, never silent.
 
 **Every keep needs a topic ID and an exact quote from the article; no
 quote = reject.** The quote must be a substring of the headline or the
@@ -263,6 +397,24 @@ decided. Forecast = a prediction or projection. Otherwise happened.
   sports record. (2026-11-15: "Bangladesh registers record 361
   delegates at COP31" was wrongly filed as SPORT; it is climate
   diplomacy — INT-ORG/ENV.)
+- Foreign-parliament guard (Phase 4): a bare "parliament" / "সংসদ"
+  counts as BD-GOV Strong only when the story is anchored to
+  Bangladesh. If the headline names a foreign country/leader and
+  nothing mentions Bangladesh/Dhaka, it does not count — a Spanish
+  parliament is not BD-GOV. (2026-11-30 a122: "Spain's right-wing
+  parties secure majority in parliament" was filed BD-GOV.)
+- Record-vote guard (Phase 4): "record vote" / "রেকর্ড ভোট" is a
+  ballot count, not a sports record and not a Proposal 1 first/record
+  signal; "official records" / "government records" are not sports
+  records either. (2026-11-30 a984: "স্পেনে রেকর্ড ভোট" was filed
+  SPORT; 2026-11-29 a1396: "official records" was filed SPORT.)
+- Foreign-election routing (Phase 4): a foreign election (foreign
+  country/leader named, no Bangladesh anchor, election/vote/
+  parliament term in the headline) is INT-REL. An election WITH a
+  result (election term + result word in the headline, number + date
+  in the article) scores 3 — INT-REL when foreign, BD-GOV when
+  Bangladeshi. A mere election-date announcement is not a result.
+  (2026-11-30 a984/a122.)
 
 ---
 
@@ -396,11 +548,18 @@ intelligence; নোবেল পুরস্কার = Nobel Prize; প্র�
    number goes.
 
 Section mapping (topic → daily-page section):
-BD-GOV, BD-NATL → বাংলাদেশ (রাজনীতি, আইন, প্রশাসন)
-BD-ECO, BD-BANK → অর্থনীতি ও ব্যাংকিং
+BD-GOV, BD-NATL, NEW-HEALTH, NEW-EDU, NEW-ETHICS → বাংলাদেশ (রাজনীতি, আইন, প্রশাসন)
+BD-ECO, BD-BANK, NEW-AGRI, NEW-INFRA → অর্থনীতি ও ব্যাংকিং
 INT-ORG, INT-REL → আন্তর্জাতিক
-ENV, SCI → বিজ্ঞান, প্রযুক্তি ও পরিবেশ
+ENV, SCI, NEW-ENERGY, NEW-GEO → বিজ্ঞান, প্রযুক্তি ও পরিবেশ
 SPORT, PEOPLE → খেলাধুলা, পুরস্কার, দিবস ও নিয়োগ
+
+Balance (Phase 3): at most MAX_PER_TOPIC = 3 full items per
+topic_primary on the page, so one topic never floods the edition.
+The cap applies after score ordering: items are taken in score
+order and an item is skipped (to the maybe list) once its topic
+already has 3 items on the page. The cap is tunable here; the
+page builder reads this line at runtime.
 
 Style-guide additions (from the current-affairs study): ranking triple
 (top + bottom + Bangladesh position) for every report/index story; a

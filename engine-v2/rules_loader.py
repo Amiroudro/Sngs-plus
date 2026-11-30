@@ -157,6 +157,40 @@ def parse_section_mapping(text=None):
                 out[tid.strip()] = m.group(2).strip()
     return out
 
+def parse_topic_weights(text=None):
+    """{topic_id: float} from the TOPIC WEIGHTS section of RULES.md.
+
+    Lines look like ``SCI = 1.00``. Missing section -> {} (the decider
+    then uses a flat default weight)."""
+    text = text if text is not None else _read_rules()
+    sec = _section(text, "TOPIC WEIGHTS")
+    out = {}
+    for line in sec.splitlines():
+        m = re.match(r"^([A-Z][A-Z0-9\-]*)\s*=\s*([0-9]*\.?[0-9]+)\s*$",
+                     line.strip())
+        if m:
+            try:
+                out[m.group(1)] = float(m.group(2))
+            except ValueError:
+                pass
+    return out
+
+
+def parse_balance(text=None):
+    """Max full items per topic on the daily page (BALANCE, Step 7).
+
+    Reads ``MAX_PER_TOPIC = N`` from the STEP 7 section; default 3."""
+    text = text if text is not None else _read_rules()
+    sec = _section(text, "STEP 7 — DAILY PAGE")
+    m = re.search(r"MAX_PER_TOPIC\s*=\s*(\d+)", sec)
+    if m:
+        try:
+            return int(m.group(1))
+        except ValueError:
+            pass
+    return 3
+
+
 
 def load_rules(path=None):
     """Everything the engine needs from RULES.md, in one dict."""
@@ -169,6 +203,8 @@ def load_rules(path=None):
         "glossary": parse_glossary(text),
         "section_order": parse_section_order(text),
         "section_mapping": parse_section_mapping(text),
+        "topic_weights": parse_topic_weights(text),
+        "max_per_topic": parse_balance(text),
         "raw": text,
     }
 
