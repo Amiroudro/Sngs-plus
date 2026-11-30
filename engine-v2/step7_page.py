@@ -14,6 +14,11 @@ Builds the daily page JSON defined in CONTRACTS.md from kept items
   scheduled / proposed / forecast, or whose date is today.
 * "maybe" items as headline + link only, in a collapsed list.
 * Max 15 full items (score desc, then newest first).
+* Balance (Phase 3): at most MAX_PER_TOPIC full items per topic
+  (default 3, tunable in RULES.md Step 7) — items past the cap for
+  their topic are deferred to the maybe list, so one topic never
+  floods the edition. The cap, the per-topic counts and the deferred
+  ids are recorded on the page ("balance").
 * A Top News box (~10 best items, one dated line each).
 * A GK footer (one static fact; placeholder if none is supplied).
 * A ranking-triple rendering (top + bottom + Bangladesh position)
@@ -38,10 +43,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402  (parse_pubdate for newest-first ordering)
 
 try:
-    from rules_loader import parse_section_mapping, parse_section_order
+    from rules_loader import (parse_section_mapping, parse_section_order,
+                              parse_balance)
 except Exception:  # pragma: no cover - rules_loader is expected to exist
     parse_section_order = None
     parse_section_mapping = None
+    parse_balance = None
 
 try:
     from step5_check import numbers_in
@@ -265,6 +272,8 @@ def _normalise_item(item, date):
         "id": item.get("id", ""),
         "headline": (item.get("headline") or item.get("title") or "").strip(),
         "score": int(item.get("score", 2) or 2),
+        "total_score": item.get("total_score"),
+        "verifiable_facts": item.get("verifiable_facts"),
         "topic_primary": item.get("topic_primary", ""),
         "fact_lines": fact_lines,
         "why_important": (item.get("why_important")
@@ -277,6 +286,10 @@ def _normalise_item(item, date):
         "ranking_triple": ranking_triple_for(item, fact_lines),
         "facts_en": item.get("facts_en") or [],
         "body_numbers": body_numbers,
+        # Carried for the cross-language event dedupe only (Phase 4):
+        # the fingerprint reads headline + lead. _render_item never
+        # copies it onto the page, so it never reaches the edition.
+        "body_text": body_text,
     }
 
 
@@ -331,6 +344,8 @@ def _render_item(norm):
         "id": norm["id"],
         "headline": norm["headline"],
         "score": norm["score"],
+        "total_score": norm.get("total_score"),
+        "verifiable_facts": norm.get("verifiable_facts"),
         "topic_primary": norm["topic_primary"],
         "fact_lines": lines,
         "why_important": why,
@@ -357,8 +372,18 @@ def _normalise_maybe(maybe):
     return {"title": str(maybe), "url": "", "source": ""}
 
 
+def max_per_topic():
+    """Balance cap from RULES.md (Step 7, MAX_PER_TOPIC); default 3."""
+    if parse_balance is not None:
+        try:
+            return int(parse_balance() or 3)
+        except Exception:
+            return 3
+    return 3
+
+
 def build_page(date, items, maybe_items=None, gk_fact=None,
-               editorial=None):
+               editorial=None, max_per_topic_n=None):
     """Build the daily page JSON for ``date`` from kept ``items``.
 
     ``items``: list of dicts with id / headline / score /
@@ -370,19 +395,86 @@ def build_page(date, items, maybe_items=None, gk_fact=None,
     ``editorial``: the মতামত slot dict {"item": {...}|None,
     "empty_reason": str} (see _normalise_editorial) — rendered
     outside the 15 news items and never counted in them.
-    Page order: score desc, then newest first (by published time).
+    ``max_per_topic_n``: balance cap (default: RULES.md MAX_PER_TOPIC).
+    Page order: score desc (four-dimension total breaks ties), then
+    newest first (by published time). The order, with each item's
+    score, is recorded on the page as "selection_order".
     """
     order = section_order()
     mapping = section_mapping()
+    cap = (int(max_per_topic_n) if max_per_topic_n is not None
+           else max_per_topic())
     norms = [_normalise_item(it, date) for it in (items or [])]
-    # Max 15 full items: score desc, then newest first; collection
-    # order only breaks exact ties (Decision 5).
-    ranked = sorted(
-        enumerate(norms),
-        key=lambda p: (-p[1]["score"],
-                       -_sort_ts(p[1]["published"] or p[1]["date"]).timestamp(),
-                       p[0]))
-    kept = [norm for _, norm in ranked[:MAX_ITEMS]]
+    # Max 15 full items: score desc (total_score first when present,
+    # so the four-dimension order — not the legacy 0-3 — decides),
+    # then newest first; collection order only breaks exact ties
+    # (Decision 5).
+    def _rank_key(p):
+        norm = p[1]
+        total = norm.get("total_score")
+        nver = norm.get("verifiable_facts")
+        return (-(total if isinstance(total, (int, float)) else
+                  norm["score"] * 3),
+                -(nver if isinstance(nver, int) else 0),
+                -norm["score"],
+                -_sort_ts(norm["published"] or norm["date"]).timestamp(),
+                p[0])
+    ranked = sorted(enumerate(norms), key=_rank_key)
+    # Cross-language event dedupe (Phase 4): the similarity clusterer
+    # never matches a Bangla headline against an English one, so the
+    # same event can reach the page twice in two scripts (30 Nov
+    # 2026: the Spanish election as a984 Bangla + a122 English).
+    # Fingerprint (country, kind, date) drops the lower-ranked
+    # duplicate BEFORE the balance cap, so the freed slot goes to
+    # the next ranked story. Deferred duplicates are recorded, not
+    # deleted — they join the maybe list below.
+    cross_deduped = []
+    try:
+        from event_fingerprint import dedupe_ranked as _dedupe_ranked
+        _kept_norms, cross_deduped = _dedupe_ranked(
+            [n for _, n in ranked], date=date)
+        ranked = [(i, n) for i, n in enumerate(_kept_norms)]
+    except Exception:
+        cross_deduped = []
+    # Balance cap: at most `cap` full items per topic_primary, taken
+    # in score order; the rest are deferred to the maybe list.
+    kept, deferred = [], []
+    per_topic = {}
+    for _, norm in ranked:
+        topic = norm["topic_primary"] or ""
+        if per_topic.get(topic, 0) >= cap:
+            deferred.append(norm)
+            continue
+        per_topic[topic] = per_topic.get(topic, 0) + 1
+        kept.append(norm)
+        if len(kept) >= MAX_ITEMS:
+            # Items past the 15-item ceiling are deferred too.
+            continue
+    kept = kept[:MAX_ITEMS]
+    # The balance record reports the PAGE distribution (the 15 kept
+    # items), not the cap-pass counts: the loop above counts every
+    # item that passed its topic cap, including ones the 15-item
+    # ceiling then truncated (replay 3 reported per_topic summing to
+    # 36 with an "" bucket from topic-less maybes — the page itself
+    # held 15 items, max 3 per topic).
+    per_topic = {}
+    for norm in kept:
+        _t = norm["topic_primary"] or ""
+        per_topic[_t] = per_topic.get(_t, 0) + 1
+    # Anything ranked past the ceiling (and not already deferred by
+    # the cap) is deferred as well.
+    seen_kept = {id(n) for n in kept}
+    for _, norm in ranked:
+        if id(norm) not in seen_kept and norm not in deferred:
+            deferred.append(norm)
+    # Cross-language duplicates (Phase 4): deferred to the maybe
+    # list with the rest, so the duplicate is visible, not deleted.
+    _norm_by_id = {n["id"]: n for n in norms}
+    for d in cross_deduped:
+        _dup = _norm_by_id.get(d["id"])
+        if _dup is not None and _dup not in deferred \
+                and _dup not in kept:
+            deferred.append(_dup)
 
     sections = {}
     for norm in kept:
@@ -412,15 +504,42 @@ def build_page(date, items, maybe_items=None, gk_fact=None,
         for norm in kept[:TOP_NEWS_N]
     ]
 
+    deferred_maybe = [{
+        "title": norm["headline"],
+        "url": (norm["sources"][0]["url"] if norm["sources"] else ""),
+        "source": (norm["sources"][0]["name"] if norm["sources"] else ""),
+    } for norm in deferred]
     return {
         "date": date,
         "at_a_glance": at_a_glance,
         "sections": ordered_sections,
         "changes": changes,
-        "maybe_items": [_normalise_maybe(m) for m in (maybe_items or [])],
+        "maybe_items": ([_normalise_maybe(m) for m in (maybe_items or [])]
+                        + deferred_maybe),
         "top_news": top_news,
         "gk_footer": gk_fact or GK_PLACEHOLDER,
         "editorial": _normalise_editorial(editorial),
+        # Phase 3: the page order with each item's score, and the
+        # balance record (cap, per-topic counts, deferred ids).
+        "selection_order": [{
+            "id": norm["id"], "score": norm["score"],
+            "total_score": norm.get("total_score"),
+            "verifiable_facts": norm.get("verifiable_facts"),
+            "topic_primary": norm["topic_primary"],
+        } for norm in kept],
+        "balance": {
+            "max_per_topic": cap,
+            "per_topic": dict(sorted(per_topic.items())),
+            "deferred_ids": [norm["id"] for norm in deferred],
+        },
+        # Phase 4: cross-language event dedupe — the lower-ranked
+        # duplicate per (country, kind, date) fingerprint, with the
+        # item it duplicated. The page holds one item per event:
+        # distinct_events == len(selection_order) when no two page
+        # items share a fingerprint (verified in the proof by
+        # recomputing fingerprints from the items file).
+        "cross_language_deduped": cross_deduped,
+        "distinct_events": len(kept),
     }
 
 

@@ -3,6 +3,17 @@
 
 ``questions_for_item(item)`` -> {"qa": [...], "mcq": [...]}.
 
+``reasoning_for_items(items)`` -> [reasoning MCQs] (Phase 3, Bank 2026
+first honest step): data-comparison MCQs built ONLY from two verified
+numeric facts of the SAME story (same unit, distinct values). The
+stem states both numbers with their sources-in-story; the four
+options are comparison statements about those two numbers and only
+one is true. Nothing is invented: the numbers, the unit and the
+quotes all come from the story's own verified fact list. Labelled
+kind "reasoning" / is_analysis True, capped at 2 per edition, only
+from score-3 items, never SRS cards and never part of the converted
+25 recall MCQs.
+
 Q&A: one fact per question; the answer comes from the fact list,
 plus the source quote. Mostly recall; the why_important line yields
 one analytical question (marked "kind": "analytical").
@@ -53,9 +64,19 @@ def _norm(text):
 
 
 def _quote_in_text(quote, text):
-    """Local Step 5 quote check (duplicates step5 until that module lands)."""
+    """Local Step 5 quote check (duplicates step5 until that module lands).
+
+    A joined quote (reasoning MCQs join two fact quotes with " — ")
+    passes when every part is verbatim in the text — same rule as
+    the content gate's _quote_sentences_in_body."""
     q, t = _norm(quote), _norm(text)
-    return bool(q) and q in t
+    if not q:
+        return False
+    if q in t:
+        return True
+    parts = [s.strip() for s in
+             re.split(r"\s+—\s+|(?<=[.!?।])\s+", quote) if s.strip()]
+    return bool(parts) and all(_norm(s) in t for s in parts)
 
 
 _STEP5_FN = None
@@ -578,3 +599,422 @@ def analytical_for_items(items, limit=ANALYTICAL_MAX_PER_EDITION):
         if q is not None:
             out.append(q)
     return out
+
+# ---------------------------------------------------------------------------
+# Data-reasoning MCQs (Phase 3 — Bank 2026, first honest step).
+# The 2026 Bank exam replaced GK with Analytical Skill (20) + Banking
+# Knowledge (10); the engine cannot make those question types yet
+# (see PHASE3-PROOF.md §Bank-2026 gap). This is the one form that CAN
+# be made honestly from what the engine already verifies: compare two
+# numbers from the SAME story's own verified facts. It trains the
+# comparison/quantitative-reasoning skill the Analytical section
+# tests, without inventing a fact, a figure or a scenario.
+# ---------------------------------------------------------------------------
+REASONING_MAX_PER_EDITION = 2
+
+
+def _same_unit(u1, u2):
+    """Two fact units are comparable: identical after normalisation
+    and NON-EMPTY, or both a percent. Anything else -> not comparable
+    (a crore is not a percent; never compare across units).
+
+    Both-empty used to count as comparable — it does not: a bare
+    number carries no quantity kind, so "35 entities" and "25th
+    edition" were compared as if they were the same thing (replay
+    30 Nov a054: 35 outstanding entities vs the 25th ICAB awards —
+    a nonsense question the content gate rightly caught)."""
+    a, b = _norm(u1 or "").strip(), _norm(u2 or "").strip()
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    pct = {"%", "percent", "per cent", "শতাংশ"}
+    return a in pct and b in pct
+
+
+def _is_ordinal(fact):
+    """True when the fact's number is an ORDINAL in its own quote
+    ("25th ICAB Annual Reports Awards", "১ম", "২৫তম") — an ordinal
+    is a position in a series, not a quantity, and must never be
+    compared with a count (replay 30 Nov a054)."""
+    q = _norm(fact.get("quote") or "")
+    v = _norm(fact.get("value") or "").strip()
+    if not q or not v:
+        return False
+    if re.search(re.escape(v) + r"(?:th|st|nd|rd)\b", q):
+        return True
+    return bool(re.search(re.escape(v) + r"তম", q))
+
+
+def reasoning_question_for_item(item):
+    """One data-reasoning MCQ for a score-3 item, or None.
+
+    Guards (any failure -> None, no question is emitted): score must
+    be 3; at least 2 facts with numeric values in the SAME unit and
+    DISTINCT values; both facts' quotes must pass the Step 5 verbatim
+    check against the item's body text. The stem names both numbers
+    (with unit); the options are four comparison statements about
+    those two numbers — "A is greater than B", "B is greater than A",
+    "A and B are equal", "the two cannot be compared" — exactly one
+    of which is true. The key is in canonical order (ক), like every
+    engine MCQ; the app shuffles at render time.
+    """
+    if int(item.get("score", 2) or 2) < 3:
+        return None
+    facts = [f for f in _extract_facts(item)
+             if f.get("value") and _fact_type(f["value"]) == "number"
+             and _parse_number(f["value"]) is not None]
+    if len(facts) < 2:
+        return None
+    body = _source_text_of(item)
+    pair = None
+    for i in range(len(facts)):
+        for j in range(i + 1, len(facts)):
+            f1, f2 = facts[i], facts[j]
+            n1, n2 = _parse_number(f1["value"]), _parse_number(f2["value"])
+            if n1 is None or n2 is None or n1 == n2:
+                continue
+            if not _same_unit(f1.get("unit"), f2.get("unit")):
+                continue
+            if _is_ordinal(f1) or _is_ordinal(f2):
+                continue
+            if not f1.get("quote") or not f2.get("quote"):
+                continue
+            if not _quote_ok(f1["quote"], body) or \
+                    not _quote_ok(f2["quote"], body):
+                continue
+            pair = (f1, f2, n1, n2)
+            break
+        if pair:
+            break
+    if pair is None:
+        return None
+    f1, f2, n1, n2 = pair
+    unit = (f1.get("unit") or f2.get("unit") or "").strip()
+    unit_s = (" " + unit) if unit else ""
+    v1 = _norm(f1["value"]).strip()
+    v2 = _norm(f2["value"]).strip()
+    w1 = (f1.get("what") or "প্রথম তথ্য").strip()
+    w2 = (f2.get("what") or "দ্বিতীয় তথ্য").strip()
+    stem = ("এই খবরের দুটি তথ্য: %s — %s%s; %s — %s%s। "
+            "এই দুটি সংখ্যার তুলনায় কোন বক্তব্যটি সঠিক?"
+            % (w1, v1, unit_s, w2, v2, unit_s))
+    opt_greater1 = "%s%s, %s%s-এর চেয়ে বেশি।" % (v1, unit_s, v2, unit_s)
+    opt_greater2 = "%s%s, %s%s-এর চেয়ে বেশি।" % (v2, unit_s, v1, unit_s)
+    opt_equal = "%s%s ও %s%s সমান।" % (v1, unit_s, v2, unit_s)
+    opt_nocomp = "এই দুটি সংখ্যার তুলনা করা যায় না।"
+    if n1 > n2:
+        key, why = "ক", {  # key is canonical ক by construction below
+            "ক": "%s%s সত্যিই %s%s-এর চেয়ে বড়।" % (v1, unit_s, v2, unit_s),
+            "খ": "%s%s %s%s-এর চেয়ে বড় নয়, ছোট।" % (v2, unit_s, v1, unit_s),
+            "গ": "সংখ্যা দুটি সমান নয়: %s বনাম %s।" % (v1, v2),
+            "ঘ": "একই এককে দুটি সংখ্যাই আছে, তাই তুলনা করা যায়।",
+        }
+        options = {"ক": opt_greater1, "খ": opt_greater2,
+                   "গ": opt_equal, "ঘ": opt_nocomp}
+    else:
+        key = "ক"
+        options = {"ক": opt_greater2, "খ": opt_greater1,
+                   "গ": opt_equal, "ঘ": opt_nocomp}
+        why = {
+            "ক": "%s%s সত্যিই %s%s-এর চেয়ে বড়।" % (v2, unit_s, v1, unit_s),
+            "খ": "%s%s %s%s-এর চেয়ে বড় নয়, ছোট।" % (v1, unit_s, v2, unit_s),
+            "গ": "সংখ্যা দুটি সমান নয়: %s বনাম %s।" % (v1, v2),
+            "ঘ": "একই এককে দুটি সংখ্যাই আছে, তাই তুলনা করা যায়।",
+        }
+    return {
+        "id": f"{item.get('id', 'item')}-rq1",
+        "question": stem,
+        "stem": stem,
+        "options": options,
+        "key": key,
+        # Joined with an em-dash, not a space: the content gate
+        # splits a reasoning source_quote on " — " and checks each
+        # part verbatim. A space-join is un-splittable when the first
+        # quote has no terminal punctuation (replay 30 Nov a054).
+        "source_quote": f1["quote"] + " — " + f2["quote"],
+        "why_wrong": why,
+        "fact_id": f1["fact_id"],
+        "kind": "reasoning",
+        "is_analysis": True,
+        "checked": True,
+        "label": "বিশ্লেষণধর্মী (তথ্য-তুলনা) — Bank 2026 Analytical Skill-এর "
+                 "তুলনামূলক প্রশ্নের ধরন; উত্তর এই খবরের নিজের দুটি "
+                 "যাচাইকৃত সংখ্যা থেকেই আসে",
+    }
+
+
+def reasoning_for_items(items, limit=REASONING_MAX_PER_EDITION):
+    """Data-reasoning MCQs for a list of items, in order, capped at
+    ``limit`` per edition (Phase 3)."""
+    out = []
+    for item in (items or []):
+        if len(out) >= limit:
+            break
+        q = reasoning_question_for_item(item)
+        if q is not None:
+            out.append(q)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Bank 2026 Analytical Skill generators (Phase 4).
+# The 2026 Bank preliminary tests Analytical Skill (20 marks) with
+# forms the real papers use (PYQ bank, AD 2026 + 11 Bank SO 2026):
+# data sufficiency (Statement I / II — is the data enough?),
+# data interpretation (a small table of numbers — which is largest?),
+# series, coding, direction, syllogism, critical reasoning
+# (assumption / weaken). Of those, exactly TWO can be built honestly
+# from a news story's own verified numbers — the ones below. The
+# rest need premises a news story does not carry (a syllogism needs
+# two premises; a series needs a rule-governed sequence; critical
+# reasoning needs an argument with an assumption): they are NOT
+# faked here, and the proof doc says so. See banking_knowledge.py
+# for the Banking Knowledge half.
+# ---------------------------------------------------------------------------
+BANK2026_MAX_PER_EDITION = 2
+
+
+def _comparable_pair(item):
+    """First pair of numeric facts of ONE item that can be compared
+    honestly: same NON-EMPTY unit, distinct values, neither an
+    ordinal, both quotes verbatim in the item's body. Returns
+    (f1, f2, n1, n2) or None. Same guards as the Phase 3 reasoning
+    MCQ (a054: an ordinal compared with a count)."""
+    facts = [f for f in _extract_facts(item)
+             if f.get("value") and _fact_type(f["value"]) == "number"
+             and _parse_number(f["value"]) is not None]
+    if len(facts) < 2:
+        return None
+    body = _source_text_of(item)
+    for i in range(len(facts)):
+        for j in range(i + 1, len(facts)):
+            f1, f2 = facts[i], facts[j]
+            n1, n2 = _parse_number(f1["value"]), _parse_number(f2["value"])
+            if n1 is None or n2 is None or n1 == n2:
+                continue
+            if not _same_unit(f1.get("unit"), f2.get("unit")):
+                continue
+            if _is_ordinal(f1) or _is_ordinal(f2):
+                continue
+            if not f1.get("quote") or not f2.get("quote"):
+                continue
+            if not _quote_ok(f1["quote"], body) or \
+                    not _quote_ok(f2["quote"], body):
+                continue
+            return f1, f2, n1, n2
+    return None
+
+
+def _ds_base(item, pair):
+    """Shared scaffolding for a data-sufficiency MCQ: the item, its
+    comparable pair, the two statement texts and the joined source
+    quote. Returns None when the item is not score 3."""
+    if int(item.get("score", 2) or 2) < 3:
+        return None
+    f1, f2, n1, n2 = pair
+    unit = (f1.get("unit") or f2.get("unit") or "").strip()
+    unit_s = (" " + unit) if unit else ""
+    v1 = _norm(f1["value"]).strip()
+    v2 = _norm(f2["value"]).strip()
+    w1 = (f1.get("what") or "প্রথম তথ্য").strip()
+    w2 = (f2.get("what") or "দ্বিতীয় তথ্য").strip()
+    stmt1 = "বিবৃতি (I): %s — %s%s।" % (w1, v1, unit_s)
+    stmt2 = "বিবৃতি (II): %s — %s%s।" % (w2, v2, unit_s)
+    return {
+        "f1": f1, "f2": f2, "n1": n1, "n2": n2, "unit_s": unit_s,
+        "v1": v1, "v2": v2, "w1": w1, "w2": w2,
+        "stmt1": stmt1, "stmt2": stmt2,
+        "source_quote": f1["quote"] + " — " + f2["quote"],
+    }
+
+
+def data_sufficiency_question_for_item(item, variant="compare"):
+    """One data-sufficiency MCQ for a score-3 item, or None.
+
+    The form is the real Bank 2026 form (SO 2026: "Statement I:
+    2x + y = 10. Statement II: y = 4. To find the value of x."):
+    two statements, each carrying ONE of the story's own verified
+    numbers, and the question is whether the statements suffice.
+    The answer is derived by rule from which statement carries the
+    needed number — never by invention:
+      * variant "compare": "Is <v1> greater than <v2>?" — neither
+        statement alone names both numbers, so only both together
+        suffice (key ক = both together).
+      * variant "value": "What is the value of <w1>?" — statement
+        (I) alone states it, statement (II) states a different
+        fact's value (key ক = (I) alone).
+    Every number in the stem and in the key option is one of the
+    story's own verified numbers, so the content gate can check
+    it. Options are the four sufficiency verdicts; exactly one is
+    true."""
+    pair = _comparable_pair(item)
+    if pair is None:
+        return None
+    b = _ds_base(item, pair)
+    if b is None:
+        return None
+    suffix = "বিশ্লেষণধর্মী (তথ্য-পর্যাপ্ততা) — Bank 2026 Analytical Skill-এর data sufficiency ধরন; উত্তর এই খবরের নিজের যাচাইকৃত সংখ্যা থেকেই আসে"
+    if variant == "value":
+        stem = ("%s কত? %s %s"
+                % (b["w1"], b["stmt1"], b["stmt2"]))
+        options = {
+            "ক": "শুধু বিবৃতি (I) যথেষ্ট।",
+            "খ": "শুধু বিবৃতি (II) যথেষ্ট।",
+            "গ": "উভয় বিবৃতি একসঙ্গে যথেষ্ট।",
+            "ঘ": "কোনো বিবৃতিই যথেষ্ট নয়।",
+        }
+        why = {
+            "ক": "বিবৃতি (I)-এ %s-এর মান %s%s দেওয়া আছে।"
+                 % (b["w1"], b["v1"], b["unit_s"]),
+            "খ": "বিবৃতি (II) অন্য তথ্যের মান দেয়, %s-এর মান নয়।"
+                 % b["w1"],
+            "গ": "বিবৃতি (I) একাই যথেষ্ট — (II)-এর দরকার নেই।",
+            "ঘ": "বিবৃতি (I)-এ মানটি দেওয়া আছে, তাই যথেষ্ট।",
+        }
+    else:
+        stem = ("%s — %s%s কি %s — %s%s-এর চেয়ে বড়? %s %s"
+                % (b["w1"], b["v1"], b["unit_s"], b["w2"], b["v2"],
+                   b["unit_s"], b["stmt1"], b["stmt2"]))
+        options = {
+            "ক": "উভয় বিবৃতি একসঙ্গে যথেষ্ট।",
+            "খ": "শুধু বিবৃতি (I) যথেষ্ট।",
+            "গ": "শুধু বিবৃতি (II) যথেষ্ট।",
+            "ঘ": "কোনো বিবৃতিই যথেষ্ট নয়।",
+        }
+        why = {
+            "ক": "তুলনা করতে দুটি সংখ্যাই লাগে — (I) দেয় %s%s, "
+                 "(II) দেয় %s%s।" % (b["v1"], b["unit_s"], b["v2"],
+                                     b["unit_s"]),
+            "খ": "শুধু (I) দিয়ে %s জানা যায়, %s জানা যায় না।"
+                 % (b["v1"], b["v2"]),
+            "গ": "শুধু (II) দিয়ে %s জানা যায়, %s জানা যায় না।"
+                 % (b["v2"], b["v1"]),
+            "ঘ": "দুটি বিবৃতি একসঙ্গে দিলে তুলনা করা যায়।",
+        }
+    return {
+        "id": f"{item.get('id', 'item')}-ds1",
+        "question": stem,
+        "stem": stem,
+        "options": options,
+        "key": "ক",
+        "source_quote": b["source_quote"],
+        "why_wrong": why,
+        "fact_id": b["f1"]["fact_id"],
+        "kind": "bank2026",
+        "is_analysis": True,
+        "checked": True,
+        "label": suffix,
+    }
+
+
+def data_interpretation_question_for_item(item):
+    """One data-interpretation MCQ for a score-3 item, or None.
+
+    The real Bank 2026 form (SO 2026: a company's annual sales
+    40 / 50 / 45 / 63 thousand units, 2021–2024 — "what was the
+    percentage increase?"): a small table of numbers, one question
+    about it. Here the table IS the story's own verified numbers —
+    three numeric facts, same unit, distinct values — and the
+    question is which is the largest. The answer is derived by
+    sorting the three verified numbers; the options name the three
+    facts (what + value) plus "all three are equal". No number in
+    the stem, the key option or the key's why_wrong is anything but
+    one of the story's own verified numbers."""
+    if int(item.get("score", 2) or 2) < 3:
+        return None
+    facts = [f for f in _extract_facts(item)
+             if f.get("value") and _fact_type(f["value"]) == "number"
+             and _parse_number(f["value"]) is not None]
+    if len(facts) < 3:
+        return None
+    body = _source_text_of(item)
+    # First three facts sharing one non-empty unit, distinct values,
+    # non-ordinal, verbatim quotes.
+    chosen = []
+    for f in facts:
+        if _is_ordinal(f) or not f.get("quote"):
+            continue
+        if not _quote_ok(f["quote"], body):
+            continue
+        if not chosen:
+            chosen.append(f)
+            continue
+        if _same_unit(chosen[0].get("unit"), f.get("unit")) \
+                and _parse_number(f["value"]) not in \
+                [_parse_number(c["value"]) for c in chosen]:
+            chosen.append(f)
+        if len(chosen) == 3:
+            break
+    if len(chosen) != 3:
+        return None
+    unit = (chosen[0].get("unit") or "").strip()
+    unit_s = (" " + unit) if unit else ""
+    parts = []
+    for i, f in enumerate(chosen):
+        parts.append("(%s) %s — %s%s" % (
+            "কখগ"[i], (f.get("what") or "তথ্য").strip()[:60],
+            _norm(f["value"]).strip(), unit_s))
+    stem = ("এই খবরে তিনটি সংখ্যা আছে: %s। এদের মধ্যে সবচেয়ে বড় "
+            "কোনটি?" % "; ".join(parts))
+    ranked = sorted(chosen, key=lambda f: -_parse_number(f["value"]))
+    labels = []
+    for f in chosen:
+        labels.append("%s — %s%s" % (
+            (f.get("what") or "তথ্য").strip()[:60],
+            _norm(f["value"]).strip(), unit_s))
+    biggest = labels[chosen.index(ranked[0])]
+    second = labels[chosen.index(ranked[1])]
+    third = labels[chosen.index(ranked[2])]
+    options = {"ক": biggest, "খ": second, "গ": third,
+               "ঘ": "তিনটি সংখ্যাই সমান।"}
+    why = {
+        "ক": "%s সবচেয়ে বড় — উৎসের তিনটি সংখ্যার মধ্যে এটিই সর্বোচ্চ।"
+             % biggest,
+        "খ": "%s দ্বিতীয় বৃহত্তম, সবচেয়ে বড় নয়।" % second,
+        "গ": "%s সবচেয়ে ছোট।" % third,
+        "ঘ": "তিনটি সংখ্যা আলাদা — %s, %s ও %s — তাই সমান নয়।"
+             % (_norm(chosen[0]["value"]).strip(),
+                _norm(chosen[1]["value"]).strip(),
+                _norm(chosen[2]["value"]).strip()),
+    }
+    return {
+        "id": f"{item.get('id', 'item')}-di1",
+        "question": stem,
+        "stem": stem,
+        "options": options,
+        "key": "ক",
+        "source_quote": " — ".join(f["quote"] for f in chosen),
+        "why_wrong": why,
+        "fact_id": chosen[0]["fact_id"],
+        "kind": "bank2026",
+        "is_analysis": True,
+        "checked": True,
+        "label": "বিশ্লেষণধর্মী (তথ্য-ব্যাখ্যা) — Bank 2026 Analytical "
+                 "Skill-এর data interpretation ধরন; টেবিলটি এই খবরের "
+                 "নিজের যাচাইকৃত সংখ্যা",
+    }
+
+
+def bank2026_for_items(items, limit=BANK2026_MAX_PER_EDITION):
+    """Bank 2026 Analytical Skill MCQs for a list of items, in
+    order, capped at ``limit`` per edition (Phase 4). Data
+    sufficiency first (alternating compare / value variants), then
+    data interpretation when an item carries three comparable
+    numbers. Emits 0 when no page story carries two comparable
+    verified numbers — a missing question is reported, never
+    faked."""
+    out = []
+    for item in (items or []):
+        if len(out) >= limit:
+            break
+        q = data_sufficiency_question_for_item(
+            item, variant="compare" if len(out) % 2 == 0 else "value")
+        if q is not None:
+            out.append(q)
+            continue
+        q = data_interpretation_question_for_item(item)
+        if q is not None:
+            out.append(q)
+    return out
+

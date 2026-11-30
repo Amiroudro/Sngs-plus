@@ -8,15 +8,33 @@ approval verbs, crime/statement phrasing, the rubric's minor-story
 concepts — are the RUBRIC's own patterns from RULES.md, not topic lists.)
 
 Input:  one article dict (Step 1 shape): id, title, url, section,
-        published, summary, ...
-        The decider reads title + summary only, truncated to the first
-        200 words. Full article text is NOT fetched before this step.
+        published, summary, ... and, in the daily pipeline,
+        body_text (full article text, fetched for every cluster main
+        BEFORE deciding) / body_error.
+        Phase 3 — TWO MODES. (1) Body mode: the article carries a
+        non-empty body_text. The decider scores the FULL BODY on four
+        dimensions (exam relevance / consequence / verifiability /
+        durability, each 0-3 with its own verbatim evidence quote),
+        total 0-12, mapped to the legacy 0-3 score (total >= 9 -> 3,
+        6-8 -> 2, 4-5 -> 1, <= 3 -> 0); a keep also needs
+        verifiability >= 2. The legacy headline rubric's edge rules
+        still apply first (crime, opinion, statements, awards,
+        sport). (2) Headline-only fallback: the article carries NO
+        body_text key at all (unit tests, editorial scoring). The
+        pre-Phase-3 headline + first-200-words rubric runs unchanged
+        and the decision is marked scoring="headline-only (fallback)".
+        (3) No-body rejection: the article carries body_text == ""
+        with a body_error (the pipeline fetched and failed) -> reject
+        with reason "no fetchable full body", never scored on a
+        headline alone.
 Output: {"id", "decision", "topic_primary", "topic_secondary",
-         "evidence_quote", "reason", "score"}
+         "evidence_quote", "reason", "score", "dimensions",
+         "total_score", "dimension_quotes", "scoring", "body_chars"}
         decision: keep (score 2/3) | maybe (score 1) | reject (score 0).
         topic_primary is "" for reject and for maybe (score 1, no named
         topic). evidence_quote is "" only for reject; every keep/maybe
-        carries a quote that is a verbatim substring of the input text.
+        carries a quote that is a verbatim substring of the input text
+        (the full body in body mode).
 
 Rubric (RULES.md):
   3 = Strong-term hit in the HEADLINE matching a score-3 pattern:
@@ -74,6 +92,16 @@ except Exception:  # pragma: no cover - loader missing entirely
 _RULES = load_rules() if load_rules else {"topics": {}, "topic_order": []}
 TOPICS = _RULES.get("topics", {}) or {}
 TOPIC_ORDER = _RULES.get("topic_order", []) or list(TOPICS)
+# Phase 3: 50th-BCS-pattern topic weights (RULES.md TOPIC WEIGHTS).
+_WEIGHTS = _RULES.get("topic_weights", {}) or {}
+# HIGH_WEIGHT is a FLOOR, not a rank: a topic at or above it can
+# reach relevance 3. Set at 0.20 (not 0.30) because BD-GOV — a core
+# BCS prelim subject (Bangladesh Affairs) — calibrates at 0.21; a
+# 0.30 gate would bar every Bangladesh-government story from ever
+# scoring relevance 3, including a BCS gazette. Below 0.20 sit the
+# genuinely peripheral topics (ENV 0.16, PEOPLE 0.11, SPORT 0.06,
+# NEW-HEALTH 0.04, ...).
+HIGH_WEIGHT = 0.20
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36 Nirjas/2.0"
 
@@ -183,10 +211,42 @@ _FOREIGN_ANCHORS = [
     "israel", "israeli", "australia", "australian", "canada",
     "canadian", "japan", "japanese", "turkey", "turkiye", "turkish",
     "iran", "iranian", "saudi arabia", "south africa",
+    # Phase 4: election countries seen in the feed (30 Nov 2026:
+    # Spain's election was filed BD-GOV on "parliament" because
+    # "spain" was not a known foreign anchor at all).
+    "spain", "spanish", "italy", "italian", "portugal", "portuguese",
+    "netherlands", "dutch", "belgium", "switzerland", "austria",
+    "greece", "poland", "sweden", "norway", "denmark", "finland",
+    "ireland", "ukraine", "ukrainian", "brazil", "mexico",
+    "south korea", "north korea", "vietnam", "thailand", "malaysia",
+    "indonesia", "egypt", "sri lanka", "nepal", "myanmar",
     "যুক্তরাষ্ট্র", "মার্কিন", "আমেরিকা", "ভারত", "পাকিস্তান", "চীন",
     "রাশিয়া", "ব্রিটেন", "যুক্তরাজ্য", "ফ্রান্স", "জার্মানি",
-    "ইসরায়েল", "তুরস্ক",
+    "ইসরায়েল", "তুরস্ক", "স্পেন", "ইতালি", "পর্তুগাল",
+    "নেদারল্যান্ডস", "ইউক্রেন", "ব্রাজিল", "মেক্সিকো", "মিশর",
+    "শ্রীলঙ্কা", "নেপাল", "মিয়ানমার", "থাইল্যান্ড", "মালয়েশিয়া",
+    "ইন্দোনেশিয়া",
 ]
+# "Parliament" is a BD-GOV Strong term, but a parliament is not
+# always Bangladesh's: "Spain's right-wing parties secure majority
+# in parliament" was kept as BD-GOV on 2026-11-30 (a122) although it
+# is a Spanish election. PARLIAMENT GUARD (Phase 4): a bare
+# parliament term naming a foreign parliament does not count as
+# BD-GOV — same shape as the foreign-court guard below.
+_PARLIAMENT_TERMS = ["parliament", "সংসদ"]
+# Election / vote terms for the foreign-election routing below.
+# "parliament"/"সংসদ" counts: a party securing a majority in
+# parliament IS an election result (a122, Spain).
+_ELECTION_TERMS = ["election", "elections", "electoral", "নির্বাচন",
+                   "vote", "votes", "voter", "voters", "ভোট",
+                   "parliament", "সংসদ"]
+# Result words: an election WITH a result, not an announcement.
+# "এগিয়ে" (ahead/leading) is the Bangla election-night word for a
+# party leading the count.
+_RESULT_WORDS = ["secure", "secures", "secured", "win", "wins", "won",
+                 "elected", "elect", "majority", "victory", "triumph",
+                 "sweep", "sweeps", "সংখ্যাগরিষ্ঠতা", "জয়", "জিতেছে",
+                 "নির্বাচিত", "এগিয়ে"]
 # "Record" is a SPORT Strong term, but a record is not always sport:
 # "Bangladesh registers record 361 delegates at COP31" was kept 2 as
 # SPORT on 2026-11-15 (a282) although it is climate diplomacy.
@@ -236,9 +296,31 @@ _MINOR_CONCEPTS = {"green climate fund": "ENV"}
 # Phrases where a lexicon term means something else ("land records"
 # is not a sports record). The word immediately before the match is
 # checked; if it is in the list, that occurrence does not count.
+# Phase 4: "official records" (a1396, 29 Nov 2026: "Taliban ban
+# Afghan women's names from official records" was filed SPORT) and
+# "government records" are the same non-sport sense.
 _TERM_EXCLUSIONS = {
-    "record": ["land", "court", "public", "track", "health"],
+    "record": ["land", "court", "public", "track", "health",
+               "official", "government"],
 }
+# "Record vote / record turnout / record number of voters" is a
+# count of ballots, not a sports record (30 Nov 2026 a984: "স্পেনে
+# রেকর্ড ভোট" — record votes in Spain — was filed SPORT). When
+# "record" is followed within two words by a vote word, it is not a
+# sports record and not a Proposal 1 first/record signal.
+_RECORD_VOTE_WORDS = ["vote", "votes", "voter", "voters", "turnout",
+                      "ballot", "ballots", "ভোট"]
+
+
+def _record_vote_context(text_norm):
+    """True when "record"/"রেকর্ড" in the text is a vote count, not
+    a sports record: the word right after it (within two words) is
+    a vote word."""
+    for m in re.finditer(r"record|রেকর্ড", text_norm):
+        tail = text_norm[m.end():m.end() + 24].split()
+        if any(w.strip(".,;:") in _RECORD_VOTE_WORDS for w in tail[:2]):
+            return True
+    return False
 _ORDINANCE_TERMS = ["ordinance", "অধ্যাদেশ", "bill passed", "আইন পাস",
                     "reform commission", "সংস্কার কমিশন",
                     "ordinance promulgated", "অধ্যাদেশ জারি"]
@@ -352,7 +434,15 @@ def _has_first_signal(head_norm):
     """
     if any(p in head_norm for p in _FIRST_EXCLUSIONS):
         return False
-    return any(_find(head_norm, t) >= 0 for t in _FIRST_TERMS)
+    # Phase 4: "record vote" is a ballot count, not an achievement —
+    # the record term must not fire the first/record signal on it.
+    _first_non_record = [t for t in _FIRST_TERMS
+                         if t not in _RECORD_TERMS]
+    if any(_find(head_norm, t) >= 0 for t in _first_non_record):
+        return True
+    if any(_find(head_norm, t) >= 0 for t in _RECORD_TERMS):
+        return not _record_vote_context(head_norm)
+    return False
 
 
 def _bd_rank_stated(text_norm):
@@ -407,6 +497,63 @@ def _has_any(text_norm, terms):
     return any(_contains(text_norm, t) for t in terms)
 
 
+def _has_any_term(norm, terms):
+    """Term presence that works for inflected Bangla: ASCII terms
+    match on word boundaries, Bangla terms match as substrings
+    ("স্পেনে" contains "স্পেন"; the word-boundary matcher misses
+    it because the locative suffix is a Bangla letter). Used for
+    the foreign-election / parliament guards, where a missed
+    inflected country name means a foreign story is filed as
+    Bangladeshi (30 Nov 2026 a984)."""
+    for t in terms:
+        if t.isascii():
+            if _contains(norm, t):
+                return True
+        elif t in norm:
+            return True
+    return False
+
+
+def _has_bd_marker(text_norm):
+    """Bangladesh/Dhaka marker anywhere in the text (inflection-
+    aware for Bangla: "বাংলাদেশের" contains "বাংলাদেশ")."""
+    return _has_any_term(text_norm, _BD_MARKERS)
+
+
+def _has_foreign_anchor(norm):
+    """A foreign country/leader named in `norm` (inflection-aware
+    for Bangla)."""
+    return _has_any_term(norm, _FOREIGN_ANCHORS)
+
+
+def _parliament_guarded(head_norm, text_norm):
+    """Foreign-parliament guard (Phase 4): True when a bare
+    "parliament"/"সংসদ" must NOT count as BD-GOV. Fires only when
+    the headline names a foreign leader or country AND nothing in
+    the article anchors it to Bangladesh (no Bangladesh/Dhaka
+    marker anywhere in title + summary). Mirrors
+    _court_term_guarded exactly."""
+    if _has_bd_marker(text_norm):
+        return False
+    return _has_foreign_anchor(head_norm)
+
+
+def _is_foreign_election(head_norm, text_norm):
+    """True when the article is about a FOREIGN election: a foreign
+    country/leader is named, nothing anchors it to Bangladesh, and
+    an election/vote/parliament term is in the headline. Such a
+    story is INT-REL, not BD-GOV and not SPORT — it is routed to
+    INT-REL in _match_topics (Phase 4: the Spanish election,
+    30 Nov 2026, a984/a122)."""
+    if _has_bd_marker(text_norm):
+        return False
+    if not (_has_foreign_anchor(head_norm)
+            or _has_foreign_anchor(text_norm)):
+        return False
+    return (_has_any_term(head_norm, _ELECTION_TERMS)
+            or _has_any_term(head_norm, _PARLIAMENT_TERMS))
+
+
 def _court_term_guarded(head_norm, text_norm):
     """Foreign-court guard: True when a bare court term must NOT count
     as BD-GOV. Fires only when the headline names a foreign leader or
@@ -435,13 +582,16 @@ def _has_sport_anchor(text_norm, sport_topic):
     return _has_any(text_norm, terms)
 
 
-def _input_text(article):
-    """Title + summary, first 200 words. Returns (text, title, summary)."""
+def _input_text(article, word_cap=200):
+    """Title + summary, first `word_cap` words. Returns
+    (text, title, summary). Body mode passes word_cap=800 so the
+    decider reads the full fetched body, not just the first 200
+    words."""
     title = (article.get("title") or "").strip()
     summary = (article.get("summary") or "").strip()
     full = (title + " " + summary).strip()
     words = full.split()
-    return " ".join(words[:200]), title, summary
+    return " ".join(words[:word_cap]), title, summary
 
 
 def _parse_date(raw):
@@ -546,10 +696,20 @@ def _match_topics(head_norm, text_norm):
             if tid == "BD-GOV" and term in _COURT_TERMS \
                     and _court_term_guarded(head_norm, text_norm):
                 continue
+            # Foreign-parliament guard (Phase 4): a bare parliament
+            # term naming a foreign parliament does not count as
+            # BD-GOV (2026-11-30 a122, Spain).
+            if tid == "BD-GOV" and term in _PARLIAMENT_TERMS \
+                    and _parliament_guarded(head_norm, text_norm):
+                continue
             # Sports-record guard: "record" counts as SPORT only with
             # a sports anchor in the article (2026-11-15 a282).
+            # Phase 4: a record VOTE count ("record vote", "রেকর্ড
+            # ভোট") is never a sports record, anchor or not
+            # (2026-11-30 a984, Spain).
             if tid == "SPORT" and term in _RECORD_TERMS \
-                    and not _has_sport_anchor(text_norm, t):
+                    and (not _has_sport_anchor(text_norm, t)
+                         or _record_vote_context(text_norm)):
                 continue
             pos_h = _find(head_norm, term)
             pos_t = _find(text_norm, term)
@@ -587,6 +747,25 @@ def _match_topics(head_norm, text_norm):
                 "head_pos": head_pos if head_pos is not None else 10 ** 9,
                 "terms": terms,
             }
+    # Foreign-election routing (Phase 4): a foreign election is
+    # INT-REL, even though "election" is BD-GOV Support and
+    # "parliament" is BD-GOV Strong (both now guarded out above).
+    # Without this the story falls to whatever Support term survives
+    # — on 30 Nov 2026 that was BD-GOV for a122 and SPORT for a984.
+    if _is_foreign_election(head_norm, text_norm):
+        ent = out.get("INT-REL")
+        if ent is None:
+            ent = {"strong_head": ["foreign election"],
+                   "strong": ["foreign election"],
+                   "support_head": [], "support": [],
+                   "head_pos": 0, "terms": [("foreign election", True)]}
+            out["INT-REL"] = ent
+        else:
+            if "foreign election" not in ent["strong_head"]:
+                ent["strong_head"].append("foreign election")
+            if "foreign election" not in ent["strong"]:
+                ent["strong"].append("foreign election")
+            ent["terms"].append(("foreign election", True))
     return out
 
 
@@ -620,7 +799,32 @@ def _secondary_topic(matches, primary):
 
 
 def _score3(head_norm, text_norm, matches):
-    """Score-3 pattern on a Strong headline hit. Returns (topic, why)."""
+    """Score-3 pattern on a Strong headline hit. Returns (topic, why).
+
+    Rule 7 (election result, Phase 4) is checked BEFORE the
+    Strong-headline gate below: an election result is identifiable
+    from the headline's own words (election term + result word),
+    and a "by-election" headline carries no Strong term at all
+    ("election commission" is Strong only in the body). Rules 1-6
+    still need a Strong headline hit."""
+    # 7. Election result (Phase 4): an election term + a result word
+    # in the headline, with a number and a date in the article.
+    # "Spain's right-wing parties secure majority in parliament"
+    # (a122) and "স্পেনে রেকর্ড ভোট" (a984) are elections WITH a
+    # result — INT-REL when foreign, BD-GOV when Bangladeshi. A mere
+    # announcement of an election date is not a result (no result
+    # word), and a vote count is not a sports record (the record
+    # guard above). Without this rule the record fix would leave a
+    # real election with no score path at all.
+    if (_has_any_term(head_norm, _ELECTION_TERMS)
+            and _has_any_term(head_norm, _RESULT_WORDS)
+            and _has_digit(text_norm) and _has_date(text_norm)):
+        if _is_foreign_election(head_norm, text_norm):
+            return ("INT-REL", "foreign election result")
+        if _has_bd_marker(text_norm):
+            return ("BD-GOV", "election result")
+        if matches:
+            return (_primary_topic(matches), "election result")
     head_strong = {tid: m["strong_head"] for tid, m in matches.items()
                    if m["strong_head"]}
     if not head_strong:
@@ -684,7 +888,7 @@ def _score3(head_norm, text_norm, matches):
 
 
 # ---------------------------------------------------------------- main pass
-def _decide_main(article, allow_opinion=False):
+def _decide_main(article, allow_opinion=False, word_cap=200):
     if not isinstance(article, dict):
         raise ValueError("article is not a dict")
     aid = article.get("id") or ""
@@ -694,7 +898,7 @@ def _decide_main(article, allow_opinion=False):
     if not TOPICS:
         raise RuntimeError("no topics loaded from RULES.md")
 
-    text, _, _ = _input_text(article)
+    text, _, _ = _input_text(article, word_cap=word_cap)
     text_norm = _norm(text)
     head_norm = _norm(title)
     url = (article.get("url") or "").lower()
@@ -952,19 +1156,335 @@ def score_editorial(article):
     return decide(article, allow_opinion=True)
 
 
+def _short_quote(sentence, term="", max_len=300):
+    """Verbatim substring of `sentence` (<= max_len chars) centred on
+    `term` when given; the full sentence when it already fits."""
+    s = (sentence or "").strip()
+    if len(s) <= max_len:
+        return s
+    low = s.lower()
+    i = low.find(term.lower()) if term else -1
+    if i < 0:
+        i = len(s) // 2
+    start = max(0, i - 100)
+    end = min(len(s), start + max_len)
+    if start > 0:
+        sp = s.find(" ", start)
+        if sp != -1 and sp < i:
+            start = sp + 1
+    if end < len(s):
+        sp = s.rfind(" ", 0, end)
+        if sp > i:
+            end = sp
+    return s[start:end].strip()
+
+
+def _verifiable_sentences(body_text, matches):
+    """Body sentences carrying a number AND a topic term (or a
+    capitalised name) — the verifiability evidence. Returns a list
+    of (sentence, short_quote)."""
+    out = []
+    terms = [term for m in matches.values() for term, _ in m["terms"]]
+    for start, end in _sentences(body_text or ""):
+        seg = body_text[start:end].strip()
+        if not seg or not _has_digit(_norm(seg)):
+            continue
+        seg_norm = _norm(seg)
+        hit = _has_any(seg_norm, terms) or bool(
+            re.search(r"\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})+\b", seg))
+        if hit:
+            out.append((seg, _short_quote(seg)))
+    return out
+
+
+def _dimensions(article, body_text, legacy):
+    """Four-dimension scores (0-3 each) + per-dimension verbatim
+    evidence quotes from the full body. `legacy` is the headline
+    rubric's decision dict (edge rules already applied)."""
+    title = (article.get("title") or "").strip()
+    text_norm = _norm(title + " " + (body_text or ""))
+    head_norm = _norm(title)
+    matches = _match_topics(head_norm, text_norm)
+    primary = legacy.get("topic_primary") or (
+        _primary_topic(matches) if matches else "")
+    weight = _WEIGHTS.get(primary, 0.10) if primary else 0.0
+    quotes = {}
+
+    # (a) Exam relevance — LEAD-ANCHORED (Phase 3 calibration,
+    #     replay 2): the title alone was too strict (Strong-in-title
+    #     is rare — only 2 items scored relevance 3, keeps collapsed
+    #     to 23), and the whole 800-word body was too lax (replay 1:
+    #     everything scored 2, a bus-fire report like a trade pact).
+    #     The lead window is the headline + the first 200 words of
+    #     the body — where the story states what it is about (the
+    #     old rubric's own window). 3 needs the story to BE about a
+    #     high-weight topic: a Strong hit in the LEAD + legacy 3 +
+    #     weight >= floor. 2 = a Strong hit in the lead, or legacy 3
+    #     on the body. 1 = Support-only. 0 = no topic supported.
+    _lead = title + " " + " ".join((body_text or "").split()[:200])
+    _lead_norm = _norm(_lead)
+    _lead_matches = _match_topics(head_norm, _lead_norm)
+    strong_lead = any(m["strong"] for m in _lead_matches.values())
+    strong_any = any(m["strong"] for m in matches.values())
+    if not matches:
+        dim_a = 0
+    elif (legacy.get("score", 0) == 3 and strong_lead
+          and weight >= HIGH_WEIGHT):
+        dim_a = 3
+    elif strong_lead or legacy.get("score", 0) == 3:
+        dim_a = 2
+    elif strong_any:
+        dim_a = 1
+    else:
+        dim_a = 1
+    quotes["exam_relevance"] = _pick_quote(
+        body_text or title, text_norm,
+        [t for m in matches.values() for t in m["terms"]] or [("x", True)],
+        title=title) if matches else ""
+
+    # (b) Consequence — LEAD-ANCHORED (Phase 3 calibration,
+    #     replay 2): decision language ANYWHERE in an 800-word body
+    #     made every article score 2 (replay 1), but the headline +
+    #     first two sentences alone made almost everything score 0
+    #     (replay 2: consequence 0 for 1,262 of 1,455 — the score-3
+    #     pattern needs a number AND a date, which the lede rarely
+    #     carries together). The lead window (headline + first 200
+    #     words) is the middle ground — the old rubric's own window.
+    #     Same ladder as before, read off the lead.
+    lede_norm = _lead_norm
+    s3 = _score3(head_norm, lede_norm, matches) if matches else None
+    if s3:
+        dim_b = 3
+    elif _has_any(lede_norm, _APPROVAL_VERBS) and _has_any(
+            lede_norm, _DECISION_NOUNS):
+        dim_b = 2
+    elif _has_any(head_norm, _ACTION_VERBS) or _has_any(
+            lede_norm, _DECISION_NOUNS):
+        dim_b = 1
+    else:
+        dim_b = 0
+    b_terms = [(v, True) for v in _APPROVAL_VERBS
+               if _contains(lede_norm, v)][:1] or \
+        [(v, True) for v in _DECISION_NOUNS
+         if _contains(lede_norm, v)][:1]
+    # The evidence quote must be a verbatim BODY substring (the
+    # contract for dimension quotes): search the lead's body
+    # sentences first; the title is only a fallback when no body
+    # sentence carries the term (the title is not in the body).
+    _lede_body = " ".join((body_text or "").split()[:200])
+    _cq = _pick_quote(_lede_body, _norm(_lede_body), b_terms) \
+        if b_terms else ""
+    if not _cq and b_terms:
+        _cq = _pick_quote(title, head_norm, b_terms)
+    quotes["consequence"] = _cq or (quotes["exam_relevance"] or "")
+
+    # (c) Verifiability: >= 2 number-bearing topic sentences is 3;
+    #     1 is 2; numbers with no topic sentence is 1; no numbers 0.
+    verif = _verifiable_sentences(body_text, matches)
+    if len(verif) >= 2:
+        dim_c = 3
+    elif len(verif) == 1:
+        dim_c = 2
+    elif _has_digit(text_norm):
+        dim_c = 1
+    else:
+        dim_c = 0
+    quotes["verifiability"] = verif[0][1] if verif else ""
+
+    # (d) Durability: follows consequence — a decided law/treaty/
+    #     statistic (b == 3) still matters at exam time; a proposed
+    #     decision (b == 2) matters for weeks; a dated event (b <= 1)
+    #     matters for days if it is a keep, else 0.
+    if dim_b == 3:
+        dim_d = 3
+    elif dim_b == 2:
+        dim_d = 2
+    elif legacy.get("decision") == "keep" and _has_date(text_norm):
+        dim_d = 1
+    else:
+        dim_d = 0
+    quotes["durability"] = quotes["exam_relevance"] or ""
+
+    dims = {"exam_relevance": dim_a, "consequence": dim_b,
+            "verifiability": dim_c, "durability": dim_d}
+    # The count of verifiable facts is returned too: Step 7 uses it
+    # as the ranking tiebreak (more verified facts = more substantial
+    # story) because total_score alone ties constantly (125 items at
+    # total 9 in the 30 Nov replay).
+    return dims, quotes, len(verif)
+
+
+def _remap_with_dimensions(legacy, dims, quotes, body_text,
+                           n_verif=0):
+    """Map a legacy decision + four dimensions to the final body-mode
+    decision. Edge-rule rejects stay rejected; otherwise the total
+    (0-12) maps to the legacy score (9+ -> 3, 8 -> 2, 6-7 -> 1,
+    <= 5 -> 0), and a keep needs verifiability >= 2.
+
+    A keep also needs a NAMED syllabus topic (Phase 3 calibration,
+    replay 30 Nov): the legacy "maybe 1, no topic" decision carries
+    topic_primary "" (the story matched no topic in the lead window),
+    and the remap used to promote it to keep on its total alone —
+    replay 3 kept 6 such stories (a car launch, a school
+    association, a local election, a mutual-fund dividend, a police
+    crackdown, a garment-industry conspiracy) with total 8 and no
+    exam topic at all. A story with no named topic is a maybe,
+    whatever its total.
+
+    The keep floor is 8, not 6 (Phase 3 calibration, replay 30 Nov):
+    totals 6-7 are the "mentions the topic somewhere" cluster (234
+    items; the distribution is bimodal with a valley at 8 — only 30
+    items at 8, 125 at 9). Keeping at 6 tripled the kept set
+    (393 vs the live 119) and blew up downstream volume (3,026 SRS
+    cards vs 548 live). At floor 8 the kept set is ~160 and the
+    page's top 15 are unchanged (all total >= 9)."""
+    total = sum(dims.values())
+    out = dict(legacy)
+    out["dimensions"] = dict(dims)
+    out["dimension_quotes"] = dict(quotes)
+    out["total_score"] = total
+    out["verifiable_facts"] = n_verif
+    out["scoring"] = "four-dimension (body)"
+    out["body_chars"] = len(body_text or "")
+    if legacy.get("decision") == "reject":
+        out["reason"] = (legacy.get("reason", "") +
+                         " [4-dim total %d/12]" % total)
+        return out
+    if total >= 9:
+        new_score = 3
+    elif total >= 8:
+        new_score = 2
+    elif total >= 6:
+        new_score = 1
+    else:
+        new_score = 0
+    demoted = False
+    if new_score >= 2 and dims["verifiability"] < 2:
+        new_score = 1
+        demoted = True
+        out["reason"] = (legacy.get("reason", "") +
+                         "; demoted: body has fewer than 2 verifiable "
+                         "facts [4-dim total %d/12]" % total)
+    if new_score >= 2 and not (legacy.get("topic_primary") or "").strip():
+        # No named syllabus topic: the story matched no topic in the
+        # lead window (legacy "maybe 1, no named topic"). A keep must
+        # be ABOUT an exam topic; a high total on consequence +
+        # verifiability alone is a well-documented non-exam story.
+        new_score = 1
+        demoted = True
+        out["reason"] = ((out.get("reason") or legacy.get("reason", ""))
+                         + "; demoted: no named syllabus topic "
+                         "[4-dim total %d/12]" % total)
+    if not demoted:
+        out["reason"] = (legacy.get("reason", "") +
+                         " [4-dim total %d/12: relevance %d, consequence "
+                         "%d, verifiability %d, durability %d]"
+                         % (total, dims["exam_relevance"],
+                            dims["consequence"], dims["verifiability"],
+                            dims["durability"]))
+    if new_score >= 2:
+        out["decision"] = "keep"
+        out["score"] = new_score
+        # The main evidence quote is the verifiable-fact sentence
+        # when there is one (it is a verbatim body substring).
+        if quotes.get("verifiability"):
+            out["evidence_quote"] = quotes["verifiability"]
+    elif new_score == 1:
+        out["decision"] = "maybe"
+        out["score"] = 1
+        out["topic_primary"] = ""
+        out["topic_secondary"] = ""
+        if quotes.get("verifiability"):
+            out["evidence_quote"] = quotes["verifiability"]
+    else:
+        out["decision"] = "reject"
+        out["score"] = 0
+        out["topic_primary"] = ""
+        out["topic_secondary"] = ""
+        out["evidence_quote"] = ""
+    return out
+
+
+def _no_body_reject(article):
+    aid = article.get("id") or "" if isinstance(article, dict) else ""
+    err = (article.get("body_error") or "").strip() \
+        if isinstance(article, dict) else ""
+    return {"id": aid, "decision": "reject", "score": 0,
+            "topic_primary": "", "topic_secondary": "",
+            "evidence_quote": "",
+            "reason": "no fetchable full body"
+                      + (": " + err if err else " (empty body)"),
+            "dimensions": {"exam_relevance": 0, "consequence": 0,
+                           "verifiability": 0, "durability": 0},
+            "dimension_quotes": {},
+            "total_score": 0,
+            "scoring": "four-dimension (body)",
+            "body_chars": 0}
+
+
 def decide(article, allow_opinion=False):
     """Decide one article. Never raises.
 
+    Body mode (article carries a non-empty ``body_text``): the legacy
+    rubric runs on title + full body (word cap 800) for its edge
+    rules and topic matching, then the four dimensions remap the
+    score. No-body mode (``body_text`` present but empty, with a
+    ``body_error``): reject, never scored on a headline alone.
+    Headline-only fallback (no ``body_text`` key at all): the
+    pre-Phase-3 rubric on title + summary, marked as a fallback.
     allow_opinion=True skips the opinion-column reject (used only by
     the মতামত editorial slot via score_editorial); the news path
     always uses False.
     """
     try:
-        return _decide_main(article, allow_opinion=allow_opinion)
+        if isinstance(article, dict) and "body_text" in article:
+            body = (article.get("body_text") or "").strip()
+            err = (article.get("body_error") or "").strip()
+            if not body and err:
+                # A fetch was attempted and failed -> reject, never
+                # scored on a headline alone.
+                return _no_body_reject(article)
+            if not body:
+                # No fetch was ever attempted for this article
+                # (body_text "" + body_error "" — editorial articles,
+                # which Step 1b never fetches, and unit-test articles
+                # without the key's fetch): headline-only fallback,
+                # exactly as before Phase 3. The মতামত slot is scored
+                # this way — its articles have no bodies by design.
+                d = _decide_main(article, allow_opinion=allow_opinion)
+                d["scoring"] = "headline-only (fallback)"
+                d["dimensions"] = None
+                d["dimension_quotes"] = None
+                d["total_score"] = None
+                d["verifiable_facts"] = None
+                d["body_chars"] = 0
+                return d
+            art2 = dict(article)
+            art2["summary"] = article["body_text"][:4000]
+            legacy = _decide_main(art2, allow_opinion=allow_opinion,
+                                  word_cap=800)
+            dims, quotes, n_verif = _dimensions(article, body, legacy)
+            return _remap_with_dimensions(legacy, dims, quotes, body,
+                                          n_verif=n_verif)
+        d = _decide_main(article, allow_opinion=allow_opinion)
+        d["scoring"] = "headline-only (fallback)"
+        d["dimensions"] = None
+        d["dimension_quotes"] = None
+        d["total_score"] = None
+        d["verifiable_facts"] = None
+        d["body_chars"] = 0
+        return d
     except Exception:
         pass
     try:
-        return _decide_simple(article)
+        d = _decide_simple(article)
+        d.setdefault("scoring", "headline-only (fallback)")
+        d.setdefault("dimensions", None)
+        d.setdefault("dimension_quotes", None)
+        d.setdefault("total_score", None)
+        d.setdefault("verifiable_facts", None)
+        d.setdefault("body_chars", 0)
+        return d
     except Exception:
         return _fallback(article)
 
@@ -1046,7 +1566,11 @@ def _fallback(article):
         pass
     return {"id": aid, "decision": "maybe", "score": 1,
             "topic_primary": "", "topic_secondary": "",
-            "evidence_quote": "", "reason": "decider fallback"}
+            "evidence_quote": "", "reason": "decider fallback",
+            "dimensions": None, "dimension_quotes": None,
+            "total_score": None, "verifiable_facts": None,
+            "scoring": "headline-only (fallback)",
+            "body_chars": 0}
 
 
 # ---------------------------------------------------------------- __main__
