@@ -806,6 +806,51 @@ def _comparable_pair(item):
     return None
 
 
+def _statement_sentence(fact):
+    """A fact as one complete statement sentence for a DS question:
+    the fact's own quote cut at the end of its value + unit, closed
+    with a full stop. The cut never introduces a number the fact
+    does not carry — everything after the value is dropped (a quote
+    often names a second figure later in the same sentence, e.g.
+    "Tk9,800 crore, with four ... over Tk1,000 crore"). Returns
+    None when the value cannot be located in the quote — the caller
+    then falls back to the old fragment form (what — value unit)
+    rather than emitting nothing."""
+    quote = _norm(fact.get("quote") or "")
+    value = _norm(fact.get("value") or "").strip()
+    unit = (fact.get("unit") or "").strip()
+    if not quote or not value:
+        return None
+    forms = [value]
+    stripped = value.replace(",", "")
+    if stripped != value:
+        forms.append(stripped)
+    m = None
+    for form in forms:
+        m = re.search(r"(?<![\d.])" + re.escape(form) + r"(?![\d.])",
+                      quote)
+        if m:
+            break
+    if m is None:
+        return None
+    end = m.end()
+    rest = quote[end:]
+    unit_end = end
+    if unit:
+        unit_pat = re.escape(unit)
+        if unit == "%":
+            unit_pat = r"(?:%|percent|per\s+cent)"
+        um = re.match(r"\s*(?:" + unit_pat + r"s?)(?![A-Za-z])", rest)
+        if um:
+            unit_end = end + um.end()
+    cut = quote[:unit_end].strip().rstrip(",;:")
+    if len(cut) < 10:
+        return None
+    if cut[-1] in ".!?।":
+        return cut
+    return cut + "।"
+
+
 def _ds_base(item, pair):
     """Shared scaffolding for a data-sufficiency MCQ: the item, its
     comparable pair, the two statement texts and the joined source
@@ -819,8 +864,17 @@ def _ds_base(item, pair):
     v2 = _norm(f2["value"]).strip()
     w1 = (f1.get("what") or "প্রথম তথ্য").strip()
     w2 = (f2.get("what") or "দ্বিতীয় তথ্য").strip()
-    stmt1 = "বিবৃতি (I): %s — %s%s।" % (w1, v1, unit_s)
-    stmt2 = "বিবৃতি (II): %s — %s%s।" % (w2, v2, unit_s)
+    # Statements are complete sentences from the story's own
+    # quotes, cut at each fact's own number — never the raw "what"
+    # fragment ("... incurred — 9,800 crore কি ..."), which reads
+    # as a sentence cut off mid-phrase. Falls back to the fragment
+    # form when a quote will not cut cleanly.
+    s1 = _statement_sentence(f1)
+    s2 = _statement_sentence(f2)
+    stmt1 = ("বিবৃতি (I): %s" % s1 if s1 else
+             "বিবৃতি (I): %s — %s%s।" % (w1, v1, unit_s))
+    stmt2 = ("বিবৃতি (II): %s" % s2 if s2 else
+             "বিবৃতি (II): %s — %s%s।" % (w2, v2, unit_s))
     return {
         "f1": f1, "f2": f2, "n1": n1, "n2": n2, "unit_s": unit_s,
         "v1": v1, "v2": v2, "w1": w1, "w2": w2,
@@ -836,14 +890,21 @@ def data_sufficiency_question_for_item(item, variant="compare"):
     2x + y = 10. Statement II: y = 4. To find the value of x."):
     two statements, each carrying ONE of the story's own verified
     numbers, and the question is whether the statements suffice.
-    The answer is derived by rule from which statement carries the
-    needed number — never by invention:
-      * variant "compare": "Is <v1> greater than <v2>?" — neither
-        statement alone names both numbers, so only both together
-        suffice (key ক = both together).
-      * variant "value": "What is the value of <w1>?" — statement
-        (I) alone states it, statement (II) states a different
-        fact's value (key ক = (I) alone).
+    The statements are complete sentences cut from the story's own
+    quotes at each fact's number — the question itself names the
+    statements, never a raw fact fragment, so it reads as clean
+    exam language ("বিবৃতি (I)-এর সংখ্যাটি কি বিবৃতি (II)-এর
+    সংখ্যাটির চেয়ে বড়?") instead of a sentence cut off
+    mid-phrase ("... incurred — 9,800 crore কি ..."). The answer
+    is derived by rule from which statement carries the needed
+    number — never by invention:
+      * variant "compare": "Is the number in Statement (I) greater
+        than the number in Statement (II)?" — neither statement
+        alone names both numbers, so only both together suffice
+        (key ক = both together).
+      * variant "value": "What is the number in Statement (I)?" —
+        statement (I) alone states it, statement (II) states a
+        different fact's number (key ক = (I) alone).
     Every number in the stem and in the key option is one of the
     story's own verified numbers, so the content gate can check
     it. Options are the four sufficiency verdicts; exactly one is
@@ -856,8 +917,8 @@ def data_sufficiency_question_for_item(item, variant="compare"):
         return None
     suffix = "বিশ্লেষণধর্মী (তথ্য-পর্যাপ্ততা) — Bank 2026 Analytical Skill-এর data sufficiency ধরন; উত্তর এই খবরের নিজের যাচাইকৃত সংখ্যা থেকেই আসে"
     if variant == "value":
-        stem = ("%s কত? %s %s"
-                % (b["w1"], b["stmt1"], b["stmt2"]))
+        stem = ("বিবৃতি (I)-এর সংখ্যাটি কত? %s %s"
+                % (b["stmt1"], b["stmt2"]))
         options = {
             "ক": "শুধু বিবৃতি (I) যথেষ্ট।",
             "খ": "শুধু বিবৃতি (II) যথেষ্ট।",
@@ -865,17 +926,16 @@ def data_sufficiency_question_for_item(item, variant="compare"):
             "ঘ": "কোনো বিবৃতিই যথেষ্ট নয়।",
         }
         why = {
-            "ক": "বিবৃতি (I)-এ %s-এর মান %s%s দেওয়া আছে।"
-                 % (b["w1"], b["v1"], b["unit_s"]),
-            "খ": "বিবৃতি (II) অন্য তথ্যের মান দেয়, %s-এর মান নয়।"
-                 % b["w1"],
+            "ক": "বিবৃতি (I)-এ সংখ্যাটি দেওয়া আছে — %s%s।"
+                 % (b["v1"], b["unit_s"]),
+            "খ": "বিবৃতি (II) অন্য একটি সংখ্যা দেয়, (I)-এর "
+                 "সংখ্যাটি নয়।",
             "গ": "বিবৃতি (I) একাই যথেষ্ট — (II)-এর দরকার নেই।",
             "ঘ": "বিবৃতি (I)-এ মানটি দেওয়া আছে, তাই যথেষ্ট।",
         }
     else:
-        stem = ("%s — %s%s কি %s — %s%s-এর চেয়ে বড়? %s %s"
-                % (b["w1"], b["v1"], b["unit_s"], b["w2"], b["v2"],
-                   b["unit_s"], b["stmt1"], b["stmt2"]))
+        stem = ("বিবৃতি (I)-এর সংখ্যাটি কি বিবৃতি (II)-এর সংখ্যাটির "
+                "চেয়ে বড়? %s %s" % (b["stmt1"], b["stmt2"]))
         options = {
             "ক": "উভয় বিবৃতি একসঙ্গে যথেষ্ট।",
             "খ": "শুধু বিবৃতি (I) যথেষ্ট।",

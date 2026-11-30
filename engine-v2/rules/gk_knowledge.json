@@ -1,1 +1,591 @@
-{"entries":[{"deep_prep":["এডিপি ও আরএডিপি: প্রণয়ন থেকে সংশোধন","পরিকল্পনা কমিশন, এনইসি ও একনেক","উন্নয়ন প্রকল্পের অনুমোদন প্রক্রিয়া: ডিপিপি থেকে একনেক","আইএমইডি ও প্রকল্প বাস্তবায়ন পরিবীক্ষণ","বাংলাদেশের বাজেট ও উন্নয়ন ব্যয়","পাবলিক ইনভেস্টমেন্ট ম্যানেজমেন্ট (পিআইএম)"],"extra_knowledge":[{"meaning":"সরকারের উন্নয়ন প্রকল্পে বিনিয়োগ — এডিপির মাধ্যমে বরাদ্দ হয়।","source":"Planning Commission — Handbook for DPP Preparation (May 2024)","term":"Public Investment"},{"full_name":"Public Investment Management","meaning":"সরকারি বিনিয়োগ ব্যবস্থাপনা — পরিকল্পনা, বরাদ্দ ও বাস্তবায়ন, এই তিন পর্যায়ের ব্যবস্থাপনা।","source":"Planning Commission — Public Investment Management (PIM) Guideline (June 2023)","term":"PIM"},{"meaning":"সম্ভাব্যতা যাচাই — প্রকল্প অনুমোদনের আগে তার কারিগরি, অর্থনৈতিক ও বাস্তবায়নযোগ্যতা যাচাইয়ের গবেষণা।","source":"Planning Commission — Handbook for DPP Preparation (May 2024)","term":"Feasibility Study"},{"full_name":"Revised Annual Development Programme","meaning":"সংশোধিত এডিপি — অর্থবছরের মাঝামাঝি এনইসির অনুমোদনে বরাদ্দ পুনর্নির্ধারণ করা হয়।","source":"The Financial Express (6 Jan 2026)","term":"RADP"}],"id":"adp","institutions":[{"full_name":"Bangladesh Planning Commission","name":"Planning Commission","role":"দেশের কেন্দ্রীয় পরিকল্পনা সংস্থা — এডিপি, পঞ্চবার্ষিক পরিকল্পনা ও প্রেক্ষিত পরিকল্পনা প্রণয়ন করে।","source":"Banglapedia — Planning Commission"},{"full_name":"National Economic Council","name":"NEC","role":"উন্নয়ন কার্যক্রমের সর্বোচ্চ নীতিনির্ধারণী সংস্থা — পরিকল্পনা ও এডিপির চূড়ান্ত অনুমোদন দেয়; সভাপতি প্রধানমন্ত্রী।","source":"Banglapedia — Planning Commission"},{"full_name":"Executive Committee of the National Economic Council","name":"ECNEC","role":"উন্নয়ন প্রকল্প বিবেচনা ও অনুমোদন করে; প্রকল্প বাস্তবায়নের অগ্রগতি পর্যালোচনা করে।","source":"Banglapedia — Planning Commission"},{"full_name":"Implementation Monitoring and Evaluation Division","name":"IMED","role":"এডিপি বাস্তবায়ন পরিবীক্ষণ করে; মাসিক, ত্রৈমাসিক ও বার্ষিক অগ্রগতি প্রতিবেদন তৈরি করে।","source":"Banglapedia — Planning Commission"},{"full_name":"Development Project Proposal/Proforma","name":"DPP","role":"উন্নয়ন প্রকল্পের নির্ধারিত নথি — এই নথির ভিত্তিতে প্রকল্প যাচাই ও অনুমোদন হয়।","source":"Planning Commission — Handbook for DPP Preparation (May 2024)"}],"match":{"headline_keywords":["adp"],"note":"Match is case-insensitive substring on the story headline. 'ADP' appears in both 17 Nov ADP stories (CA03, CA10)."},"topic_gk":{"distinctions":[{"a":"ADP","b":"RADP","points":["এডিপি অর্থবছরের শুরুতে অনুমোদিত মূল বার্ষিক উন্নয়ন কর্মসূচি।","আরএডিপি (Revised ADP) অর্থবছরের মাঝামাঝি সংশোধিত কর্মসূচি — সম্পদের সীমাবদ্ধতা ও বাস্তবায়ন সক্ষমতা অনুযায়ী বরাদ্দ কমানো বা বাড়ানো হয়।","সংশোধিত কর্মসূচি অনুমোদন দেয় জাতীয় অর্থনৈতিক পরিষদ (NEC)।"]}],"intro":"এডিপি (Annual Development Programme) হলো সরকারের এক অর্থবছরের উন্নয়ন প্রকল্পের তালিকা ও বরাদ্দ — সরকারি বিনিয়োগের (public investment) মূল মাধ্যম। পরিকল্পনা কমিশন এডিপি প্রণয়ন করে, জাতীয় অর্থনৈতিক পরিষদ (এনইসি) তা অনুমোদন দেয়, আর বাস্তবায়ন পরিবীক্ষণ করে আইএমইডি।","sources":[{"name":"Banglapedia — Planning Commission","url":"https://en.banglapedia.org/index.php?title=Planning_Commission"},{"name":"Bangladesh Planning Commission — Handbook for DPP Preparation (May 2024)","url":"https://plancomm.gov.bd/"},{"name":"The Financial Express — Planning Commission approves Tk 2.0t revised ADP (6 Jan 2026)","url":"https://today.thefinancialexpress.com.bd/print/planning-commission-approves-tk-20t-revised-adp-1767633256"}],"tables":[{"rows":[{"label":"এডিপি কী","value":"সরকারের বার্ষিক উন্নয়ন কর্মসূচি — এক অর্থবছরের উন্নয়ন প্রকল্পের তালিকা ও বরাদ্দ"},{"label":"অর্থবছর","value":"জুলাই–জুন"},{"label":"বাস্তবায়ন হার","value":"ব্যয় ÷ বরাদ্দ × ১০০"},{"label":"প্রণয়ন করে","value":"পরিকল্পনা কমিশন (Planning Commission)"},{"label":"অনুমোদন দেয়","value":"জাতীয় অর্থনৈতিক পরিষদ (NEC)"},{"label":"পরিবীক্ষণ করে","value":"বাস্তবায়ন পরিবীক্ষণ ও মূল্যায়ন বিভাগ (IMED)"}],"title":"এডিপি এক নজরে"}]}}],"note":"Curated, SOURCED general-knowledge entries for the learning-module v2 builder (engine-v2/learning_module.py). Every fact in an entry was verified against the named authoritative source before it was written here. The engine NEVER invents institution facts: a story whose topic has no entry here gets the per-section marker string instead (see learning_module.py MARKER). To add a topic, add an entry with its own verified sources — never write a fact you cannot name a source for.","version":1}
+{
+ "entries": [
+  {
+   "deep_prep": [
+    "এডিপি ও আরএডিপি: প্রণয়ন থেকে সংশোধন",
+    "পরিকল্পনা কমিশন, এনইসি ও একনেক",
+    "উন্নয়ন প্রকল্পের অনুমোদন প্রক্রিয়া: ডিপিপি থেকে একনেক",
+    "আইএমইডি ও প্রকল্প বাস্তবায়ন পরিবীক্ষণ",
+    "বাংলাদেশের বাজেট ও উন্নয়ন ব্যয়",
+    "পাবলিক ইনভেস্টমেন্ট ম্যানেজমেন্ট (পিআইএম)"
+   ],
+   "extra_knowledge": [
+    {
+     "meaning": "সরকারের উন্নয়ন প্রকল্পে বিনিয়োগ — এডিপির মাধ্যমে বরাদ্দ হয়।",
+     "source": "Planning Commission — Handbook for DPP Preparation (May 2024)",
+     "term": "Public Investment"
+    },
+    {
+     "full_name": "Public Investment Management",
+     "meaning": "সরকারি বিনিয়োগ ব্যবস্থাপনা — পরিকল্পনা, বরাদ্দ ও বাস্তবায়ন, এই তিন পর্যায়ের ব্যবস্থাপনা।",
+     "source": "Planning Commission — Public Investment Management (PIM) Guideline (June 2023)",
+     "term": "PIM"
+    },
+    {
+     "meaning": "সম্ভাব্যতা যাচাই — প্রকল্প অনুমোদনের আগে তার কারিগরি, অর্থনৈতিক ও বাস্তবায়নযোগ্যতা যাচাইয়ের গবেষণা।",
+     "source": "Planning Commission — Handbook for DPP Preparation (May 2024)",
+     "term": "Feasibility Study"
+    },
+    {
+     "full_name": "Revised Annual Development Programme",
+     "meaning": "সংশোধিত এডিপি — অর্থবছরের মাঝামাঝি এনইসির অনুমোদনে বরাদ্দ পুনর্নির্ধারণ করা হয়।",
+     "source": "The Financial Express (6 Jan 2026)",
+     "term": "RADP"
+    }
+   ],
+   "id": "adp",
+   "institutions": [
+    {
+     "full_name": "Bangladesh Planning Commission",
+     "name": "Planning Commission",
+     "role": "দেশের কেন্দ্রীয় পরিকল্পনা সংস্থা — এডিপি, পঞ্চবার্ষিক পরিকল্পনা ও প্রেক্ষিত পরিকল্পনা প্রণয়ন করে।",
+     "source": "Banglapedia — Planning Commission"
+    },
+    {
+     "full_name": "National Economic Council",
+     "name": "NEC",
+     "role": "উন্নয়ন কার্যক্রমের সর্বোচ্চ নীতিনির্ধারণী সংস্থা — পরিকল্পনা ও এডিপির চূড়ান্ত অনুমোদন দেয়; সভাপতি প্রধানমন্ত্রী।",
+     "source": "Banglapedia — Planning Commission"
+    },
+    {
+     "full_name": "Executive Committee of the National Economic Council",
+     "name": "ECNEC",
+     "role": "উন্নয়ন প্রকল্প বিবেচনা ও অনুমোদন করে; প্রকল্প বাস্তবায়নের অগ্রগতি পর্যালোচনা করে।",
+     "source": "Banglapedia — Planning Commission"
+    },
+    {
+     "full_name": "Implementation Monitoring and Evaluation Division",
+     "name": "IMED",
+     "role": "এডিপি বাস্তবায়ন পরিবীক্ষণ করে; মাসিক, ত্রৈমাসিক ও বার্ষিক অগ্রগতি প্রতিবেদন তৈরি করে।",
+     "source": "Banglapedia — Planning Commission"
+    },
+    {
+     "full_name": "Development Project Proposal/Proforma",
+     "name": "DPP",
+     "role": "উন্নয়ন প্রকল্পের নির্ধারিত নথি — এই নথির ভিত্তিতে প্রকল্প যাচাই ও অনুমোদন হয়।",
+     "source": "Planning Commission — Handbook for DPP Preparation (May 2024)"
+    }
+   ],
+   "match": {
+    "headline_keywords": [
+     "adp"
+    ],
+    "note": "Match is case-insensitive substring on the story headline. 'ADP' appears in both 17 Nov ADP stories (CA03, CA10)."
+   },
+   "topic_gk": {
+    "distinctions": [
+     {
+      "a": "ADP",
+      "b": "RADP",
+      "points": [
+       "এডিপি অর্থবছরের শুরুতে অনুমোদিত মূল বার্ষিক উন্নয়ন কর্মসূচি।",
+       "আরএডিপি (Revised ADP) অর্থবছরের মাঝামাঝি সংশোধিত কর্মসূচি — সম্পদের সীমাবদ্ধতা ও বাস্তবায়ন সক্ষমতা অনুযায়ী বরাদ্দ কমানো বা বাড়ানো হয়।",
+       "সংশোধিত কর্মসূচি অনুমোদন দেয় জাতীয় অর্থনৈতিক পরিষদ (NEC)।"
+      ]
+     }
+    ],
+    "intro": "এডিপি (Annual Development Programme) হলো সরকারের এক অর্থবছরের উন্নয়ন প্রকল্পের তালিকা ও বরাদ্দ — সরকারি বিনিয়োগের (public investment) মূল মাধ্যম। পরিকল্পনা কমিশন এডিপি প্রণয়ন করে, জাতীয় অর্থনৈতিক পরিষদ (এনইসি) তা অনুমোদন দেয়, আর বাস্তবায়ন পরিবীক্ষণ করে আইএমইডি।",
+    "sources": [
+     {
+      "name": "Banglapedia — Planning Commission",
+      "url": "https://en.banglapedia.org/index.php?title=Planning_Commission"
+     },
+     {
+      "name": "Bangladesh Planning Commission — Handbook for DPP Preparation (May 2024)",
+      "url": "https://plancomm.gov.bd/"
+     },
+     {
+      "name": "The Financial Express — Planning Commission approves Tk 2.0t revised ADP (6 Jan 2026)",
+      "url": "https://today.thefinancialexpress.com.bd/print/planning-commission-approves-tk-20t-revised-adp-1767633256"
+     }
+    ],
+    "tables": [
+     {
+      "rows": [
+       {
+        "label": "এডিপি কী",
+        "value": "সরকারের বার্ষিক উন্নয়ন কর্মসূচি — এক অর্থবছরের উন্নয়ন প্রকল্পের তালিকা ও বরাদ্দ"
+       },
+       {
+        "label": "অর্থবছর",
+        "value": "জুলাই–জুন"
+       },
+       {
+        "label": "বাস্তবায়ন হার",
+        "value": "ব্যয় ÷ বরাদ্দ × ১০০"
+       },
+       {
+        "label": "প্রণয়ন করে",
+        "value": "পরিকল্পনা কমিশন (Planning Commission)"
+       },
+       {
+        "label": "অনুমোদন দেয়",
+        "value": "জাতীয় অর্থনৈতিক পরিষদ (NEC)"
+       },
+       {
+        "label": "পরিবীক্ষণ করে",
+        "value": "বাস্তবায়ন পরিবীক্ষণ ও মূল্যায়ন বিভাগ (IMED)"
+       }
+      ],
+      "title": "এডিপি এক নজরে"
+     }
+    ]
+   }
+  },
+  {
+   "id": "bangladesh-bank",
+   "match": {
+    "headline_keywords": [
+     "bangladesh bank",
+     "বাংলাদেশ ব্যাংক"
+    ],
+    "note": "Match is case-insensitive substring on the story headline (Phase 4: ANY keyword matches)."
+   },
+   "topic_gk": {
+    "intro": "বাংলাদেশ ব্যাংক দেশের কেন্দ্রীয় ব্যাংক — দেশের মুদ্রা ও আর্থিক ব্যবস্থার প্রধান নিয়ন্ত্রক সংস্থা। ১৯৭১ সালের ১৬ ডিসেম্বর থেকে কার্যকর বাংলাদেশ ব্যাংক অর্ডার, ১৯৭২ (পি.ও. নং ১২৭) অনুযায়ী স্টেট ব্যাংক অব পাকিস্তানের ঢাকা শাখাকে পুনর্গঠন করে বাংলাদেশ ব্যাংক প্রতিষ্ঠিত হয়।",
+    "sources": [
+     {
+      "name": "Banglapedia — Bangladesh Bank",
+      "url": "https://en.banglapedia.org/index.php?title=Bangladesh_Bank"
+     },
+     {
+      "name": "Bangladesh Bank — official site (functions)",
+      "url": "https://www.bb.org.bd/en/index.php/financialactivity/regulator"
+     }
+    ],
+    "tables": [
+     {
+      "title": "বাংলাদেশ ব্যাংক এক নজরে",
+      "rows": [
+       {
+        "label": "প্রতিষ্ঠা",
+        "value": "১৬ ডিসেম্বর ১৯৭১ থেকে কার্যকর (বাংলাদেশ ব্যাংক অর্ডার, ১৯৭২)"
+       },
+       {
+        "label": "আইন",
+        "value": "বাংলাদেশ ব্যাংক অর্ডার, ১৯৭২ (পি.ও. নং ১২৭)"
+       },
+       {
+        "label": "মূল কাজ",
+        "value": "মুদ্রানীতি প্রণয়ন ও বাস্তবায়ন"
+       },
+       {
+        "label": "মুদ্রা ইস্যু",
+        "value": "ব্যাংক নোট ইস্যুর একচেটিয়া অধিকার (১, ২ ও ৫ টাকার নোট ও কয়েন অর্থ মন্ত্রণালয়ের)"
+       },
+       {
+        "label": "রিজার্ভ",
+        "value": "বৈদেশিক মুদ্রার রিজার্ভ ধারণ ও ব্যবস্থাপনা"
+       },
+       {
+        "label": "তদারকি",
+        "value": "ব্যাংক ও আর্থিক প্রতিষ্ঠান নিয়ন্ত্রণ ও তদারকি"
+       }
+      ]
+     }
+    ],
+    "distinctions": [
+     {
+      "a": "কেন্দ্রীয় ব্যাংক",
+      "b": "বাণিজ্যিক ব্যাংক",
+      "points": [
+       "কেন্দ্রীয় ব্যাংক মুদ্রা ইস্যু করে ও মুদ্রানীতি চালায়; বাণিজ্যিক ব্যাংক আমানত নেয় ও ঋণ দেয়।",
+       "কেন্দ্রীয় ব্যাংক সরকারের ব্যাংকার; বাণিজ্যিক ব্যাংক জনগণ ও ব্যবসার ব্যাংকার।",
+       "কেন্দ্রীয় ব্যাংক লাভের জন্য কাজ করে না; বাণিজ্যিক ব্যাংক লাভের জন্য কাজ করে।"
+      ]
+     }
+    ]
+   },
+   "institutions": [
+    {
+     "name": "Bangladesh Bank",
+     "full_name": "Bangladesh Bank",
+     "role": "দেশের কেন্দ্রীয় ব্যাংক — মুদ্রানীতি, মুদ্রা ইস্যু, রিজার্ভ ব্যবস্থাপনা ও ব্যাংক তদারকি করে।",
+     "source": "Banglapedia — Bangladesh Bank"
+    },
+    {
+     "name": "Ministry of Finance",
+     "full_name": "Ministry of Finance, Government of Bangladesh",
+     "role": "১, ২ ও ৫ টাকার নোট ও কয়েন ইস্যুর দায়িত্ব অর্থ মন্ত্রণালয়ের; বাকি সব ব্যাংক নোট বাংলাদেশ ব্যাংক ইস্যু করে।",
+     "source": "Bangladesh Bank — Functions"
+    }
+   ],
+   "extra_knowledge": [
+    {
+     "term": "Monetary Policy",
+     "full_name": "Monetary Policy",
+     "meaning": "মুদ্রানীতি — কেন্দ্রীয় ব্যাংক সুদের হার ও অর্থের সরবরাহ নিয়ন্ত্রণ করে মূল্য স্থিতিশীল রাখে।",
+     "source": "Bangladesh Bank — Monetary Policy"
+    },
+    {
+     "term": "CRR",
+     "full_name": "Cash Reserve Ratio",
+     "meaning": "নগদ জমা অনুপাত — বাণিজ্যিক ব্যাংককে তার আমানতের একটি নির্দিষ্ট অংশ নগদ হিসেবে বাংলাদেশ ব্যাংকে রাখতে হয়।",
+     "source": "Bangladesh Bank — Monetary Policy"
+    },
+    {
+     "term": "SLR",
+     "full_name": "Statutory Liquidity Ratio",
+     "meaning": "বিধিবদ্ধ তারল্য অনুপাত — ব্যাংককে তার দায়ের একটি নির্দিষ্ট অংশ নগদ, সোনা বা অনুমোদিত সিকিউরিটিজ হিসেবে ধরে রাখতে হয়।",
+     "source": "Bangladesh Bank — Monetary Policy"
+    },
+    {
+     "term": "Lender of Last Resort",
+     "meaning": "শেষ আশ্রয়দাতা — সংকটে বাণিজ্যিক ব্যাংককে ঋণ দিয়ে কেন্দ্রীয় ব্যাংক ব্যাংক ব্যবস্থা রক্ষা করে।",
+     "source": "Banglapedia — Bangladesh Bank"
+    }
+   ],
+   "deep_prep": [
+    "মুদ্রানীতি: উদ্দেশ্য ও হাতিয়ার",
+    "সিআরআর, এসএলআর ও রেপো রেট",
+    "বাংলাদেশ ব্যাংকের তদারকি: CAMELS ও RBS",
+    "বৈদেশিক মুদ্রার রিজার্ভ ব্যবস্থাপনা",
+    "পরিশোধ ব্যবস্থা: RTGS ও BEFTN",
+    "ব্যাংক কোম্পানি আইন, ১৯৯১"
+   ]
+  },
+  {
+   "id": "imf",
+   "match": {
+    "headline_keywords": [
+     "imf",
+     "আইএমএফ",
+     "আন্তর্জাতিক মুদ্রা তহবিল"
+    ],
+    "note": "Match is case-insensitive substring on the story headline (Phase 4: ANY keyword matches)."
+   },
+   "topic_gk": {
+    "intro": "আন্তর্জাতিক মুদ্রা তহবিল (IMF) ১৯৪৪ সালের জুলাইয়ে যুক্তরাষ্ট্রের ব্রেটন উডস সম্মেলনে পরিকল্পিত হয় এবং ১৯৪৫ সালের ২৭ ডিসেম্বর আনুষ্ঠানিকভাবে অস্তিত্বে আসে। এর কাজ: আন্তর্জাতিক মুদ্রা ব্যবস্থা স্থিতিশীল রাখা, সদস্য দেশের অর্থনীতি পর্যবেক্ষণ করা এবং লেনদেন ভারসাম্য (balance of payments) সংকটে পড়া দেশকে ঋণ দেওয়া। সদর দপ্তর ওয়াশিংটন ডিসিতে।",
+    "sources": [
+     {
+      "name": "Investopedia — Understanding the IMF",
+      "url": "https://www.investopedia.com/articles/03/030703.asp"
+     },
+     {
+      "name": "Drishti IAS — International Monetary Fund",
+      "url": "https://www.drishtiias.com/drishti-special/important-institutions/drishti-specials-important-institutions-international-institution/international-monetary-fund-imf"
+     }
+    ],
+    "tables": [
+     {
+      "title": "আইএমএফ এক নজরে",
+      "rows": [
+       {
+        "label": "পরিকল্পনা",
+        "value": "ব্রেটন উডস সম্মেলন, জুলাই ১৯৪৪"
+       },
+       {
+        "label": "আনুষ্ঠানিক অস্তিত্ব",
+        "value": "২৭ ডিসেম্বর ১৯৪৫"
+       },
+       {
+        "label": "সদর দপ্তর",
+        "value": "ওয়াশিংটন ডিসি, যুক্তরাষ্ট্র"
+       },
+       {
+        "label": "মূল কাজ",
+        "value": "আন্তর্জাতিক মুদ্রা ব্যবস্থার স্থিতিশীলতা ও লেনদেন ভারসাম্য সংকটে ঋণ"
+       },
+       {
+        "label": "SDR সৃষ্টি",
+        "value": "১৯৬৯ — আন্তর্জাতিক রিজার্ভ সম্পদ"
+       },
+       {
+        "label": "SDR ঝুড়ি",
+        "value": "৫ মুদ্রা: মার্কিন ডলার, ইউরো, চীনা রেনমিনবি, জাপানি ইয়েন, ব্রিটিশ পাউন্ড (রেনমিনবি যুক্ত ২০১৬)"
+       }
+      ]
+     }
+    ],
+    "distinctions": [
+     {
+      "a": "IMF",
+      "b": "World Bank",
+      "points": [
+       "IMF আন্তর্জাতিক মুদ্রা ব্যবস্থা স্থিতিশীল রাখে ও লেনদেন ভারসাম্য সংকটে স্বল্পমেয়াদি ঋণ দেয়।",
+       "বিশ্বব্যাংক দারিদ্র্য কমানো ও উন্নয়নের জন্য দীর্ঘমেয়াদি ঋণ ও সহায়তা দেয়।",
+       "দুটোই ১৯৪৪ সালের ব্রেটন উডস সম্মেলনে জন্ম — তাই 'ব্রেটন উডস যমজ' বলা হয়।"
+      ]
+     }
+    ]
+   },
+   "institutions": [
+    {
+     "name": "IMF",
+     "full_name": "International Monetary Fund",
+     "role": "আন্তর্জাতিক মুদ্রা ব্যবস্থার তদারকি, সদস্য দেশের অর্থনৈতিক নীতি পর্যবেক্ষণ ও সংকটে ঋণদান।",
+     "source": "Investopedia — Understanding the IMF"
+    },
+    {
+     "name": "World Bank",
+     "full_name": "World Bank",
+     "role": "IMF-এর যমজ প্রতিষ্ঠান (১৯৪৪, ব্রেটন উডস) — দারিদ্র্য কমানো ও উন্নয়ন অর্থায়ন।",
+     "source": "Investopedia — Understanding the IMF"
+    }
+   ],
+   "extra_knowledge": [
+    {
+     "term": "SDR",
+     "full_name": "Special Drawing Rights",
+     "meaning": "বিশেষ উত্তোলন অধিকার — IMF-এর সৃষ্ট আন্তর্জাতিক রিজার্ভ সম্পদ (১৯৬৯), মুদ্রা নয়; সদস্য দেশের মধ্যে বিনিময়যোগ্য।",
+     "source": "Investopedia — Understanding the IMF"
+    },
+    {
+     "term": "Quota",
+     "full_name": "IMF Quota",
+     "meaning": "কোটা — সদস্য দেশের অর্থনীতির আকার অনুযায়ী নির্ধারিত চাঁদা; কোটাই ভোটের ভার ও ঋণের সীমা ঠিক করে।",
+     "source": "Investopedia — Understanding the IMF"
+    },
+    {
+     "term": "Bretton Woods",
+     "full_name": "Bretton Woods Conference, 1944",
+     "meaning": "ব্রেটন উডস সম্মেলন — ৪৪ দেশের সম্মেলন, যেখানে IMF ও বিশ্বব্যাংক প্রতিষ্ঠার সিদ্ধান্ত হয়।",
+     "source": "Investopedia — Understanding the IMF"
+    },
+    {
+     "term": "Balance of Payments",
+     "meaning": "লেনদেন ভারসাম্য — একটি দেশের সঙ্গে বাকি বিশ্বের সব অর্থনৈতিক লেনদেনের হিসাব; ঘাটতি হলে IMF ঋণ দেয়।",
+     "source": "Drishti IAS — International Monetary Fund"
+    }
+   ],
+   "deep_prep": [
+    "ব্রেটন উডস: IMF ও বিশ্বব্যাংকের জন্ম",
+    "SDR: কী, কেন, ঝুড়ির ৫ মুদ্রা",
+    "IMF ঋণ: কখন, কী শর্তে",
+    "কোটা ও ভোট: কে কতটা প্রভাব রাখে",
+    "বাংলাদেশ ও IMF: ECF/EFF কর্মসূচি",
+    "IMF বনাম বিশ্বব্যাংক: পার্থক্য"
+   ]
+  },
+  {
+   "id": "bcs",
+   "match": {
+    "headline_keywords": [
+     "bcs",
+     "বিসিএস"
+    ],
+    "note": "Match is case-insensitive substring on the story headline (Phase 4: ANY keyword matches)."
+   },
+   "topic_gk": {
+    "intro": "বিসিএস (Bangladesh Civil Service) পরীক্ষা বাংলাদেশ সরকারি কর্ম কমিশন (BPSC) নেয় — তিন ধাপ: প্রিলিমিনারি, লিখিত, মৌখিক। প্রিলিমিনারি ২০০ নম্বরের ২০০টি MCQ, সময় ২ ঘণ্টা; এটি শুধু বাছাই পরীক্ষা — এর নম্বর চূড়ান্ত মেধাতালিকায় যোগ হয় না। ৫০তম বিসিএস থেকে বিষয়ভিত্তিক নম্বর বদলেছে (আন্তর্জাতিক বিষয়াবলি, গণিত ও নৈতিকতা বেড়েছে)।",
+    "sources": [
+     {
+      "name": "Prothom Alo — 50th BCS syllabus (BPSC, 9 Dec 2025)",
+      "url": "https://en.prothomalo.com/youth/employment/lr0bgxb7cr"
+     },
+     {
+      "name": "BPSC — official site",
+      "url": "https://bpsc.gov.bd"
+     }
+    ],
+    "tables": [
+     {
+      "title": "৫০তম বিসিএস প্রিলিমিনারি: বিষয়ভিত্তিক নম্বর (মোট ২০০)",
+      "rows": [
+       {
+        "label": "বাংলা ভাষা ও সাহিত্য",
+        "value": "৩০"
+       },
+       {
+        "label": "ইংরেজি ভাষা ও সাহিত্য",
+        "value": "৩০"
+       },
+       {
+        "label": "বাংলাদেশ বিষয়াবলি",
+        "value": "২৫"
+       },
+       {
+        "label": "আন্তর্জাতিক বিষয়াবলি",
+        "value": "২৫"
+       },
+       {
+        "label": "গাণিতিক যুক্তি",
+        "value": "২০"
+       },
+       {
+        "label": "সাধারণ বিজ্ঞান",
+        "value": "১৫"
+       },
+       {
+        "label": "কম্পিউটার ও তথ্যপ্রযুক্তি",
+        "value": "১৫"
+       },
+       {
+        "label": "মানসিক দক্ষতা",
+        "value": "১৫"
+       },
+       {
+        "label": "নৈতিকতা, মূল্যবোধ ও সুশাসন",
+        "value": "১৫"
+       },
+       {
+        "label": "ভূগোল, পরিবেশ ও দুর্যোগ ব্যবস্থাপনা",
+        "value": "১০"
+       },
+       {
+        "label": "নেগেটিভ মার্কিং",
+        "value": "ভুল উত্তরে ০.৫০ নম্বর কাটা"
+       }
+      ]
+     }
+    ],
+    "distinctions": [
+     {
+      "a": "প্রিলিমিনারি",
+      "b": "লিখিত",
+      "points": [
+       "প্রিলিমিনারি ২০০ নম্বরের MCQ, শুধু বাছাই — নম্বর মেধাতালিকায় যোগ হয় না।",
+       "লিখিত ৯০০ (সাধারণ) বা ১,১০০ (উভয় ক্যাডার) নম্বরের — এটাই মূল পরীক্ষা।",
+       "তারপর মৌখিক (ভাইভা): ৪৭তম থেকে ১০০ নম্বর।"
+      ]
+     }
+    ]
+   },
+   "institutions": [
+    {
+     "name": "BPSC",
+     "full_name": "Bangladesh Public Service Commission",
+     "role": "বিসিএসসহ সরকারি চাকরির নিয়োগ পরীক্ষা নেয় — প্রিলিমিনারি, লিখিত ও মৌখিকের আয়োজক।",
+     "source": "Prothom Alo — 50th BCS syllabus"
+    }
+   ],
+   "extra_knowledge": [
+    {
+     "term": "Preliminary",
+     "meaning": "প্রিলিমিনারি — বিসিএসের প্রথম ধাপের বাছাই পরীক্ষা (২০০ MCQ, ২ ঘণ্টা)।",
+     "source": "Prothom Alo — 50th BCS syllabus"
+    },
+    {
+     "term": "Negative Marking",
+     "meaning": "নেগেটিভ মার্কিং — ভুল উত্তরে ০.৫০ নম্বর কাটা যায়; আন্দাজে দাগানো ঝুঁকিপূর্ণ।",
+     "source": "Prothom Alo — 50th BCS syllabus"
+    },
+    {
+     "term": "Cadre",
+     "meaning": "ক্যাডার — বিসিএসের চাকরি-শ্রেণি (প্রশাসন, পুলিশ, পররাষ্ট্র, কর ইত্যাদি)।",
+     "source": "Prothom Alo — 50th BCS syllabus"
+    }
+   ],
+   "deep_prep": [
+    "৫০তম বিসিএস: কী বদলালো (আন্তর্জাতিক +৫, গণিত +৫, নৈতিকতা +৫)",
+    "প্রিলিমিনারি: বিষয়ভিত্তিক নম্বর মনে রাখার ছক",
+    "লিখিত পরীক্ষার কাঠামো: ৯০০ বনাম ১,১০০",
+    "ভাইভা: ১০০ নম্বর (৪৭তম থেকে)",
+    "বিশেষ বিসিএস বনাম সাধারণ বিসিএস",
+    "BPSC: কী, কেন, কীভাবে"
+   ]
+  },
+  {
+   "id": "monetary-policy",
+   "match": {
+    "headline_keywords": [
+     "monetary policy",
+     "মুদ্রানীতি",
+     "repo rate",
+     "policy rate",
+     "crr",
+     "slr",
+     "সিআরআর",
+     "এসএলআর"
+    ],
+    "note": "Match is case-insensitive substring on the story headline (Phase 4: ANY keyword matches)."
+   },
+   "topic_gk": {
+    "intro": "মুদ্রানীতি হলো কেন্দ্রীয় ব্যাংকের সুদের হার ও অর্থের সরবরাহ নিয়ন্ত্রণের নীতি — লক্ষ্য মূল্য স্থিতিশীল রাখা। হাতিয়ার: নীতি সুদহার (রেপো রেট), নগদ জমা অনুপাত (CRR), বিধিবদ্ধ তারল্য অনুপাত (SLR) ও খোলাবাজার কার্যক্রম। সুদহার করিডোরের নিচের সীমা Standing Deposit Facility (SDF), ওপরের সীমা Standing Lending Facility (SLF)।",
+    "sources": [
+     {
+      "name": "Bangladesh Bank — Monetary Policy",
+      "url": "https://www.bb.org.bd/en/index.php/financialactivity/regulator"
+     },
+     {
+      "name": "PYQ bank — 11 Bank SO 2026 (interest-rate corridor floor: SDF)",
+      "url": "https://jobstestbd.com/11-bank-so-written-exam-result-2026/"
+     }
+    ],
+    "tables": [
+     {
+      "title": "মুদ্রানীতির হাতিয়ার এক নজরে",
+      "rows": [
+       {
+        "label": "নীতি সুদহার (রেপো রেট)",
+        "value": "বাংলাদেশ ব্যাংক যে হারে ব্যাংককে ঋণ দেয়; বাড়ালে ঋণ ব্যয়বহুল হয়, মূল্যস্ফীতি কমে"
+       },
+       {
+        "label": "CRR",
+        "value": "আমানতের যে অংশ নগদ হিসেবে বাংলাদেশ ব্যাংকে রাখতে হয়"
+       },
+       {
+        "label": "SLR",
+        "value": "দায়ের যে অংশ নগদ/সোনা/অনুমোদিত সিকিউরিটিজ হিসেবে ধরে রাখতে হয়"
+       },
+       {
+        "label": "সুদহার করিডোরের নিচের সীমা",
+        "value": "Standing Deposit Facility (SDF)"
+       },
+       {
+        "label": "সুদহার করিডোরের ওপরের সীমা",
+        "value": "Standing Lending Facility (SLF)"
+       },
+       {
+        "label": "খোলাবাজার কার্যক্রম",
+        "value": "ট্রেজারি বিল/বন্ড কেনাবেচা করে অর্থের সরবরাহ নিয়ন্ত্রণ"
+       }
+      ]
+     }
+    ],
+    "distinctions": [
+     {
+      "a": "CRR",
+      "b": "SLR",
+      "points": [
+       "CRR: আমানতের অংশ নগদ হিসেবে কেন্দ্রীয় ব্যাংকে জমা রাখতে হয়।",
+       "SLR: দায়ের অংশ ব্যাংক নিজের কাছে নগদ, সোনা বা অনুমোদিত সিকিউরিটিজ হিসেবে রাখে।",
+       "দুটোই ব্যাংকের ঋণ দেওয়ার ক্ষমতা কমায় — তবে CRR-এর অর্থ কেন্দ্রীয় ব্যাংকে যায়, SLR-এর অর্থ ব্যাংকের কাছেই থাকে।"
+      ]
+     }
+    ]
+   },
+   "institutions": [
+    {
+     "name": "Bangladesh Bank",
+     "full_name": "Bangladesh Bank",
+     "role": "মুদ্রানীতি প্রণয়ন ও বাস্তবায়ন করে — নীতি সুদহার, CRR, SLR ঠিক করে।",
+     "source": "Bangladesh Bank — Monetary Policy"
+    }
+   ],
+   "extra_knowledge": [
+    {
+     "term": "Repo Rate",
+     "full_name": "Policy (Repo) Rate",
+     "meaning": "রেপো রেট — কেন্দ্রীয় ব্যাংক যে হারে স্বল্পমেয়াদে ব্যাংককে ঋণ দেয়। বাড়লে ঋণ ব্যয়বহুল হয়।",
+     "source": "Bangladesh Bank — Monetary Policy"
+    },
+    {
+     "term": "Interest-Rate Corridor",
+     "meaning": "সুদহার করিডোর — SDF (নিচের সীমা) ও SLF (ওপরের সীমা) এর মধ্যে স্বল্পমেয়াদি সুদহার ওঠানামা করে।",
+     "source": "PYQ bank — 11 Bank SO 2026"
+    },
+    {
+     "term": "Open Market Operation",
+     "meaning": "খোলাবাজার কার্যক্রম — কেন্দ্রীয় ব্যাংক সরকারি সিকিউরিটিজ কিনে বা বেচে বাজারে অর্থের পরিমাণ বাড়ায় বা কমায়।",
+     "source": "Bangladesh Bank — Monetary Policy"
+    },
+    {
+     "term": "Inflation Targeting",
+     "meaning": "মূল্যস্ফীতি নিয়ন্ত্রণ — মুদ্রানীতির প্রধান লক্ষ্য দাম স্থিতিশীল রাখা।",
+     "source": "Bangladesh Bank — Monetary Policy"
+    }
+   ],
+   "deep_prep": [
+    "মুদ্রানীতি: লক্ষ্য ও হাতিয়ার",
+    "রেপো রেট বাড়লে-কমলে কী হয়",
+    "CRR বনাম SLR: পার্থক্য ও প্রভাব",
+    "সুদহার করিডোর: SDF ও SLF",
+    "খোলাবাজার কার্যক্রম",
+    "মুদ্রানীতি বনাম রাজস্ব নীতি"
+   ]
+  }
+ ],
+ "note": "Curated, SOURCED general-knowledge entries for the learning-module v2 builder (engine-v2/learning_module.py). Every fact in an entry was verified against the named authoritative source before it was written here. The engine NEVER invents institution facts: a story whose topic has no entry here gets the per-section marker string instead (see learning_module.py MARKER). To add a topic, add an entry with its own verified sources — never write a fact you cannot name a source for. Phase 4 (2026-11-30): grew 1 -> 5 entries (bangladesh-bank, imf, bcs, monetary-policy). Every fact verified against the named source before it was written; GK matching is now ANY-keyword (learning_module.find_gk_entry). The merge proposal (one 'background' section instead of three) is NOT done — it is a contract change needing Rudro's decision (see CONTRACT.md).",
+ "version": 2
+}
