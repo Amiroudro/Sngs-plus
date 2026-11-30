@@ -5,11 +5,17 @@ Reads the Step 1 batch for <date> (or collects fresh with --fresh),
 then runs every step in order and writes the edition JSON + per-step
 outputs to engine-v2/runs/<date>/.
 
-Pipeline:
-  Step 1 articles -> Step 2 prefilter -> Step 3 decide (cluster mains
-  ONLY) -> Step 4 fetch bodies for kept + extract facts -> Step 5
-  check (drop/mark) -> Step 6 Bangla lines -> Step 7 daily page ->
-  Step 8 questions -> Step 9 SRS cards -> Step 10 vocabulary.
+Pipeline (Phase 3):
+  Step 1 articles -> Step 2 prefilter -> Step 1b fetch FULL BODIES
+  for every cluster main (threaded; a main with no fetchable body is
+  rejected, never headline-scored) -> re-pick cluster mains by body
+  (fullest body, most authoritative source) -> Step 3 decide (cluster
+  mains ONLY, four-dimension scoring on the body) -> Step 4 extract
+  facts from the already-fetched bodies (no re-fetch) -> Step 5
+  check (drop/mark) -> Step 6 Bangla lines -> Step 7 daily page
+  (score order + max-3-per-topic balance) -> Step 8 questions
+  (incl. data-reasoning MCQs) -> Step 9 SRS cards -> Step 10
+  vocabulary.
 
 Nothing is published. v1 is never touched. Run:
   python3 run_v2.py --date 2026-11-14 [--fresh]
@@ -17,6 +23,7 @@ Nothing is published. v1 is never touched. Run:
 import argparse
 import json
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -25,13 +32,17 @@ sys.path.insert(0, str(HERE))
 
 from step2_prefilter import prefilter_batch, write_log
 from step3_decide import decide_batch, score_editorial
-from step1_collect import fetch_bodies_for_kept, pick_main, resolve_slug_titles
+from step1_collect import (fetch_bodies_for_kept, fetch_bodies_for_mains,
+                           pick_main, pick_main_with_bodies,
+                           resolve_slug_titles)
 import common  # noqa: E402  (parse_pubdate for editorial tie-breaks)
 from step4_facts import extract_facts, render_facts_en
 from step5_check import check as step5_check
 from step6_style import render_bangla
 from step7_page import build_page
-from step8_questions import questions_for_item, analytical_for_items
+from step8_questions import (questions_for_item, analytical_for_items,
+                               reasoning_for_items, bank2026_for_items)
+from banking_knowledge import load_kb, banking_questions
 from step9_study import build_cards
 from step10_vocab import build_vocab
 
@@ -115,7 +126,20 @@ def datetime_max():
     return datetime.max.replace(tzinfo=timezone.utc)
 
 
-def run(date, fresh=False):
+def run(date, fresh=False, collect_attempts=3,
+        collect_delays=(30, 60), engine_label="v2", fallback=None):
+    """Full pipeline for one date. Main path: engine_label "v2".
+
+    Step 1 collects with retries: a transient collection failure (or
+    a thin batch < 10 articles, below the gate floor) is retried
+    `collect_attempts` times with `collect_delays` seconds between
+    attempts. Every attempt is recorded in stats["collect_attempts"]
+    and the stale sources in stats["stale_sources"], so the run
+    report can say honestly how fresh the batch is. If every attempt
+    fails (or stays thin), RuntimeError is raised -- the orchestrator
+    (nirjas-run.py) then runs the explicit fallback path instead of
+    publishing nothing or silently falling back.
+    """
     outdir = HERE / "runs" / date
     outdir.mkdir(parents=True, exist_ok=True)
     stats = {}
@@ -125,7 +149,38 @@ def run(date, fresh=False):
     fresh_clusters = None
     if fresh or not articles_path.exists():
         from step1_collect import collect as step1_collect
-        kept, report, fresh_clusters, meta = step1_collect(date, bodies=False)
+        attempts = []
+        kept, report = [], {}
+        for attempt in range(max(1, collect_attempts)):
+            try:
+                kept, report, fresh_clusters, meta = step1_collect(
+                    date, bodies=False)
+                attempts.append({"attempt": attempt + 1,
+                                 "collected": len(kept), "ok": True,
+                                 "error": ""})
+                print(f"[run] step1 collect attempt {attempt + 1}: "
+                      f"{len(kept)} articles")
+                if len(kept) >= 10:
+                    break
+                print(f"[run] step1: only {len(kept)} articles "
+                      f"(gate floor is 10) -- retrying")
+            except Exception as exc:  # noqa: BLE001 - retry, then raise
+                attempts.append({"attempt": attempt + 1, "collected": 0,
+                                 "ok": False, "error": str(exc)})
+                print(f"[run] step1 collect attempt {attempt + 1} "
+                      f"failed: {exc}")
+                kept, report, fresh_clusters = [], {}, None
+            if attempt + 1 < max(1, collect_attempts):
+                delay = collect_delays[attempt] \
+                    if attempt < len(collect_delays) else collect_delays[-1]
+                print(f"[run] step1: waiting {delay}s before retry")
+                time.sleep(delay)
+        stats["collect_attempts"] = attempts
+        if len(kept) < 10:
+            raise RuntimeError(
+                f"collection failed: {len(kept)} articles after "
+                f"{len(attempts)} attempt(s) (gate floor is 10); "
+                f"attempts={attempts}")
         _save_json(articles_path, {"date": date, "collected": len(kept),
                                    "articles": kept})
         _save_json(outdir / f"clusters-{date}.json",
@@ -133,8 +188,40 @@ def run(date, fresh=False):
         _save_json(outdir / f"sources-{date}.json",
                    {"date": date, "sources": report})
         print(f"[run] step1 fresh collect: {len(kept)} articles")
+        stats["stale_sources"] = sorted(
+            name for name, rec in (report or {}).items()
+            if isinstance(rec, dict) and not rec.get("fresh"))
     data = _load_json(articles_path)
     articles = data["articles"]
+    stats["collected"] = len(articles)
+    clusters = None
+    clusters_path = outdir / f"clusters-{date}.json"
+    if fresh_clusters is not None:
+        clusters = fresh_clusters
+    elif clusters_path.exists():
+        clusters = _load_json(clusters_path)["clusters"]
+    return run_from_articles(date, articles, clusters, outdir, stats,
+                             engine_label=engine_label, fallback=fallback)
+
+
+def run_from_articles(date, articles, clusters, outdir, stats=None,
+                      engine_label="v2", fallback=None):
+    """Steps 2-10 + edition file, from an already-collected batch.
+
+    This is the ONE pipeline body: the main path (run()) and the
+    explicit fallback (nirjas_fallback.py, v1-collected articles)
+    both run through it, so a fallback edition is built by the same
+    steps, the same gate inputs, and the same validators -- never by
+    a second engine. `engine_label` is written to the edition file
+    ("v2" for the main path, "nirjas-fallback" for the fallback);
+    `fallback` (a dict with at least "reason") is recorded on the
+    edition file when present, so a fallback is visible in the
+    edition, the review notes and the tracker row, never silent.
+    `clusters` may be None (every article becomes its own cluster).
+    """
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    stats = dict(stats or {})
     stats["collected"] = len(articles)
 
     # ---- Editorial split (Decision 2) --------------------------------
@@ -148,13 +235,9 @@ def run(date, fresh=False):
     articles = [a for a in articles if a["id"] not in editorial_ids]
     stats["editorial_collected"] = len(editorial_articles)
 
-    # Clusters: prefer the file Step 1 wrote; else every article is its own main.
-    clusters_path = outdir / f"clusters-{date}.json"
-    if fresh_clusters is not None:
-        clusters = fresh_clusters
-    elif clusters_path.exists():
-        clusters = _load_json(clusters_path)["clusters"]
-    else:
+    # Clusters: prefer the batch Step 1 wrote (or the fallback's);
+    # else every article is its own main.
+    if clusters is None:
         clusters = [{"members": [a["id"]], "main_id": a["id"], "size": 1}
                     for a in articles]
     # Filter clusters to news members only (an editorial member must
@@ -188,6 +271,73 @@ def run(date, fresh=False):
           f"{len(clusters)} clusters; "
           f"{len(editorial_articles)} editorial articles set aside")
 
+    # ---- Step 1b (Phase 3): FULL BODY before any decision -----------
+    # Fetch the full body for every cluster main, threaded. A main
+    # with no fetchable body is rejected by Step 3 with the reason
+    # recorded — never scored on a headline alone. Then re-pick each
+    # cluster's main by body (fullest body, most authoritative
+    # source): a same-event duplicate with a fuller body wins over
+    # the collection-order main.
+    import time as _time
+    _bf_t0 = _time.time()
+    # Phase 4 — bodies cache: a previous Step 1b for this date
+    # persisted every fetched body (and every recorded failure) to
+    # bodies-cache-<date>.json. Restore it first, so a Step 3
+    # re-run does not re-fetch ~10 minutes of bodies to reach the
+    # same verdict. Only same-URL entries are applied (see
+    # load_bodies_cache); anything uncached is fetched live.
+    from step1_collect import load_bodies_cache, save_bodies_cache
+    _cache_path = outdir / f"bodies-cache-{date}.json"
+    _c_body, _c_err = load_bodies_cache(main_articles, _cache_path)
+    if _c_body or _c_err:
+        print(f"[run] step1b: bodies cache restored {_c_body} bodies, "
+              f"{_c_err} recorded failures (no re-fetch)")
+    _bf_ok, _bf_tried, _bf_errs = fetch_bodies_for_mains(main_articles)
+    _n_cached = save_bodies_cache(main_articles, _cache_path)
+    stats["body_fetch"] = {"ok": _bf_ok, "tried": _bf_tried,
+                           "seconds": round(_time.time() - _bf_t0, 1),
+                           "errors": _bf_errs,
+                           "from_cache": _c_body + _c_err,
+                           "cached_articles": _n_cached}
+    print(f"[run] step1b: bodies fetched {_bf_ok}/{_bf_tried} mains "
+          f"in {stats['body_fetch']['seconds']}s; "
+          f"failures: {_bf_errs}")
+    cluster_records = []
+    new_clusters = []
+    repicked = 0
+    for c in clusters:
+        members = [by_id[m] for m in c["members"]]
+        old_main = c["main_id"]
+        new_main = pick_main_with_bodies(members)["id"]
+        if new_main != old_main:
+            repicked += 1
+            c = dict(c)
+            c["main_id"] = new_main
+        new_clusters.append(c)
+        cluster_records.append({
+            "members": c["members"], "main_id": c["main_id"],
+            "size": len(c["members"]),
+            "winner_reason": (
+                "re-picked: fullest fetched body wins"
+                if new_main != old_main else
+                "collection main kept (best tier/direct/earliest)"),
+            "dropped_members": [m for m in c["members"]
+                                if m != c["main_id"]]})
+    clusters = new_clusters
+    stats["clusters_repicked"] = repicked
+    mains = {c["main_id"] for c in clusters}
+    main_articles = [by_id[m] for m in sorted(mains) if m in by_id]
+    _save_json(outdir / f"bodies-{date}.json",
+               {"date": date,
+                "ok": _bf_ok, "tried": _bf_tried,
+                "seconds": stats["body_fetch"]["seconds"],
+                "errors": _bf_errs,
+                "mains": [{"id": a["id"], "source": a.get("source", ""),
+                           "body_chars": len(a.get("body_text") or ""),
+                           "body_error": a.get("body_error", "")}
+                          for a in main_articles]})
+    print(f"[run] step1b: {repicked} cluster mains re-picked by body")
+
     # ---- Step 2 ------------------------------------------------------
     prefiltered, log = prefilter_batch(articles)
     _save_json(outdir / f"prefiltered-{date}.json",
@@ -201,19 +351,42 @@ def run(date, fresh=False):
     decisions = decide_batch(main_articles)
     _save_json(outdir / f"decisions-{date}.json",
                {"date": date, "decided": len(decisions),
-                "decisions": decisions})
+                "decisions": decisions,
+                "clusters": cluster_records,
+                "body_fetch": stats["body_fetch"]})
     dist = Counter(d["decision"] for d in decisions)
     stats["decisions"] = dict(dist)
-    print(f"[run] step3: decided {len(decisions)} mains -> {dict(dist)}")
+    stats["decisions_no_body"] = sum(
+        1 for d in decisions
+        if "no fetchable full body" in (d.get("reason") or ""))
+    stats["decisions_body_scored"] = sum(
+        1 for d in decisions
+        if d.get("scoring") == "four-dimension (body)")
+    stats["decisions_headline_fallback"] = sum(
+        1 for d in decisions
+        if d.get("scoring") == "headline-only (fallback)")
+    _totals = [d.get("total_score") for d in decisions
+               if isinstance(d.get("total_score"), int)]
+    stats["decisions_total_score_avg"] = (
+        round(sum(_totals) / len(_totals), 2) if _totals else None)
+    print(f"[run] step3: decided {len(decisions)} mains -> {dict(dist)} "
+          f"({stats['decisions_no_body']} no-body rejects, "
+          f"{stats['decisions_body_scored']} body-scored)")
     kept = [d for d in decisions if d["decision"] == "keep"]
     maybe = [d for d in decisions if d["decision"] == "maybe"]
     print(f"[run] step3: keep={len(kept)} maybe={len(maybe)} "
           f"reject={dist.get('reject', 0)}")
 
-    # ---- Step 4 (bodies for kept only, then facts) -------------------
+    # ---- Step 4 (facts from the already-fetched bodies) ------------
+    # Phase 3: kept mains already carry their Step 1b bodies — no
+    # re-fetch. Only a kept article that somehow lacks a body is
+    # fetched here (Step 4 path, 25 s + retry).
     kept_articles = [dict(by_id[d["id"]]) for d in kept]
-    ok, tried = fetch_bodies_for_kept(kept_articles)
-    stats["bodies"] = {"ok": ok, "tried": tried}
+    _already = sum(1 for a in kept_articles if a.get("body_text"))
+    _need = [a for a in kept_articles if not a.get("body_text")]
+    ok, tried = fetch_bodies_for_kept(_need) if _need else (0, 0)
+    stats["bodies"] = {"ok": _already + ok, "tried": len(kept_articles),
+                       "refetched": tried}
     print(f"[run] step4: bodies fetched {ok}/{tried} kept articles")
     items = []
     no_body = 0
@@ -269,6 +442,9 @@ def run(date, fresh=False):
             "id": it["id"],
             "headline": it["headline"],
             "score": it["score"],
+            "total_score": it["decision"].get("total_score"),
+            "verifiable_facts": it["decision"].get("verifiable_facts"),
+            "dimensions": it["decision"].get("dimensions"),
             "topic_primary": it["topic_primary"],
             "topic_secondary": it["topic_secondary"],
             "status": _item_status(kept_facts),
@@ -330,6 +506,13 @@ def run(date, fresh=False):
     _save_json(outdir / f"page-{date}.json", page)
     stats["page_items"] = sum(len(v) for v in page["sections"].values())
     stats["page_maybe"] = len(page.get("maybe_items", []))
+    stats["page_balance"] = page.get("balance", {})
+    stats["page_order"] = [s["id"] for s in
+                           page.get("selection_order", [])]
+    stats["cross_language_deduped"] = page.get("cross_language_deduped",
+                                               [])
+    stats["distinct_events"] = page.get("distinct_events",
+                                        stats["page_items"])
     print(f"[run] step7: page has {stats['page_items']} full items, "
           f"{stats['page_maybe']} maybe items")
 
@@ -341,24 +524,48 @@ def run(date, fresh=False):
         all_qa.extend(q.get("qa", []))
         all_mcq.extend(q.get("mcq", []))
     # Proposal 9: analytical questions, max 2 per edition, only from
-    # score-3 items, in page order (score desc, then newest first —
-    # the same order build_page uses). They are NOT SRS cards.
-    ranked_items = sorted(final_items,
-                          key=lambda it: it.get("published", ""),
-                          reverse=True)
-    ranked_items = sorted(ranked_items, key=lambda it: -it["score"])
+    # score-3 items ON THE PAGE, in page order (selection_order —
+    # score desc, then newest first). The gate (check 14) requires
+    # analyticals from score-3 PAGE items, and every MCQ must trace
+    # to a story in the same edition: drawing from all kept items
+    # built a122-aq1 / a070-aq1 in replay 3 from score-3 items the
+    # balance cap had deferred off the page. They are NOT SRS cards.
+    _page_ids = [s["id"] for s in page.get("selection_order", [])]
+    _by_id = {it["id"]: it for it in final_items}
+    ranked_items = [_by_id[i] for i in _page_ids if i in _by_id]
     all_analytical = analytical_for_items(ranked_items)
+    # Phase 3: data-reasoning MCQs (Bank 2026 first honest step) —
+    # same score-3 discipline as analytical, max 2 per edition,
+    # never SRS cards, never part of the converted 25 recall MCQs.
+    all_reasoning = reasoning_for_items(ranked_items)
+    # Phase 4: Bank 2026 Analytical Skill generators (data
+    # sufficiency + data interpretation, max 2/edition — built only
+    # from a page story's own verified numbers) and Banking
+    # Knowledge MCQs (max 2/edition, from the curated base in
+    # rules/banking_knowledge.json — real 2026 bank-paper questions).
+    # Same discipline: never SRS cards, never part of the converted
+    # 25 recall MCQs; the content gate checks both groups (check 16).
+    all_bank2026 = bank2026_for_items(ranked_items)
+    all_banking = banking_questions(load_kb(), date=date)
     _save_json(outdir / f"questions-{date}.json",
                {"date": date, "qa": all_qa, "mcq": all_mcq,
-                "analytical": all_analytical})
+                "analytical": all_analytical,
+                "reasoning": all_reasoning,
+                "bank2026": all_bank2026,
+                "banking": all_banking})
     stats["qa"] = len(all_qa)
     stats["mcq"] = len(all_mcq)
     stats["analytical"] = len(all_analytical)
+    stats["reasoning"] = len(all_reasoning)
+    stats["bank2026"] = len(all_bank2026)
+    stats["banking"] = len(all_banking)
     stats["facts_en_items"] = sum(
         1 for sec in page["sections"].values() for it in sec
         if it.get("facts_en"))
     print(f"[run] step8: {len(all_qa)} Q&A, {len(all_mcq)} MCQ, "
-          f"{len(all_analytical)} analytical; "
+          f"{len(all_analytical)} analytical, "
+          f"{len(all_reasoning)} reasoning, "
+          f"{len(all_bank2026)} bank2026, {len(all_banking)} banking; "
           f"facts_en on {stats['facts_en_items']}/{stats['page_items']} "
           f"page items")
 
@@ -374,8 +581,13 @@ def run(date, fresh=False):
     # Deterministic extraction from the kept articles' fact lists;
     # revision words come from the previous editions' word lists
     # (last v2 dry-run vocab, else the v1 editions dir).
+    # Phase 3: prefer page stories as the word/phrase source, so
+    # the words attach to a story's vocabulary section (see
+    # build_vocab's page_ids — non-page hits stay as backfill).
+    _page_ids = [e["id"] for e in page.get("selection_order", [])]
     vocab = build_vocab(final_items, date, runs_dir=HERE / "runs",
-                        editions_dir=HERE.parent / "editions")
+                        editions_dir=HERE.parent / "editions",
+                        page_ids=_page_ids)
     _save_json(outdir / f"vocab-{date}.json", vocab)
     stats["vocab"] = vocab["stats"]
     print(f"[run] step10: {len(vocab['words'])} words, "
@@ -395,11 +607,59 @@ def run(date, fresh=False):
     print(f"[run] final items written: {outdir}/items-{date}.json "
           f"({len(final_items)} items)")
 
+    # ---- Content gate (Phase 3) --------------------------------------
+    # Checks every number/date/claim in the page stories and every
+    # MCQ against the quoted source lines (Edition 20 GDP
+    # regression). Written here so publish_v2.py check 16 can read
+    # it; a failure does NOT stop the pipeline — it stops the
+    # edition at the human gate (check 16 fails, no auto-publish).
+    from content_gate import check_edition as _content_gate
+    _cg = _content_gate(outdir, date)
+    stats["content_gate"] = {
+        "passed": _cg["passed"],
+        "items_checked": _cg["items_checked"],
+        "mcqs_checked": _cg["mcqs_checked"],
+        "failures": len(_cg["failures"]),
+    }
+    print(f"[run] content gate: {_cg['items_checked']} items, "
+          f"{_cg['mcqs_checked']} MCQs, {len(_cg['failures'])} failures"
+          + (" (see content-gate-%s.json)" % date
+             if _cg["failures"] else " — passed"))
+
+    # ---- Learning loop (Phase 4) -------------------------------------
+    # Re-verify every seeded correction against the current code:
+    # each correction names its regression test, and the loop runs
+    # it and records pass/fail in the run dir. A correction whose
+    # test goes red is reported in stats (and in the proof), never
+    # silently dropped. The loop never changes a decision on its
+    # own — it only verifies that past corrections still hold.
+    try:
+        from learning_loop import verify_all as _ll_verify
+        _ll = _ll_verify(outdir)
+        stats["learning_loop"] = _ll
+        print(f"[run] learning loop: {_ll['passed']}/{_ll['checked']} "
+              f"corrections re-verified"
+              + ("" if not _ll["failed"] else
+                 " — FAILED: " + ", ".join(_ll["failed"])))
+    except Exception as exc:  # noqa: BLE001 - a loop failure is
+        # reported, never fatal to the edition: the corrections
+        # themselves are still on record in learning_corrections.json.
+        stats["learning_loop"] = {"checked": 0, "passed": 0,
+                                  "failed": [], "error": str(exc)}
+        print(f"[run] learning loop: could not run ({exc})")
+
     # ---- Edition file --------------------------------------------------
-    edition = {"date": date, "engine": "v2", "stats": stats,
+    edition = {"date": date, "engine": engine_label,
+               "contract_version": 1,
+               "stats": stats,
                "page": page, "qa": all_qa, "mcq": all_mcq,
                "analytical": all_analytical,
+               "reasoning": all_reasoning,
+               "bank2026": all_bank2026,
+               "banking": all_banking,
                "srs_cards": stats["srs_cards"], "vocab": vocab}
+    if fallback:
+        edition["fallback"] = dict(fallback)
     _save_json(outdir / f"edition-{date}.json", edition)
     print(f"[run] edition written: {outdir}/edition-{date}.json")
     return stats
@@ -410,8 +670,11 @@ def main():
     ap.add_argument("--date", required=True, help="edition date YYYY-MM-DD")
     ap.add_argument("--fresh", action="store_true",
                     help="re-collect Step 1 instead of reusing the batch")
+    ap.add_argument("--collect-attempts", type=int, default=3,
+                    help="collection retries on transient failure (default 3)")
     args = ap.parse_args()
-    stats = run(args.date, fresh=args.fresh)
+    stats = run(args.date, fresh=args.fresh,
+                collect_attempts=args.collect_attempts)
     print(json.dumps(stats, indent=2, ensure_ascii=False))
     return 0
 

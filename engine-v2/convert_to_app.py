@@ -292,14 +292,25 @@ def truncate_words(text, limit):
 # empty. A "fact: value (date)" line is not a gist sentence.
 # validate_one_liner() RAISES on any violation -- a bad one_liner
 # must fail the run, never publish silently. NOTE on the BN story
-# site below: v2 BN text is built from "fact: value (date)" fact
-# lines, so there is often no real Bengali sentence to gist from --
-# validation then raises, and that is deliberate: the run must fail
-# rather than publish a fact-line as the 'এক লাইনে' gist. The
-# lasting fix at source is a real Bengali summary sentence per v2
-# story (or deriving the BN one_liner from
-# learning_module.news_summary when --learning-modules is on). The v1
-# fallback still publishes: its BN summaries are real sentences.
+# site (2026-11-30 fix for the a343 crash): v2 BN text is built from
+# "fact: value (date)" fact lines, so there is usually no real
+# Bengali sentence to gist from -- and the old derivation
+# (gist_sentence(fact_lines[0])) crashed the run on 14 of the 15
+# page stories on 2026-11-29, not just a343. bn_gist_for_story()
+# below derives the BN gist in tiers instead: a real Bengali sentence
+# when one exists (fact line, else a Bengali quote), else a
+# telegraphic digest of the first fact line (topic + key number +
+# date, untranslated English dropped -- no verb, because the
+# glossary has no verb translations and guessing one would invent
+# the news). Two validator adjustments in the same fix, both
+# documented at validate_one_liner: (1) the salad test counts only
+# LOWERCASE Latin runs -- capitalised runs are proper nouns, which
+# v2 BN text keeps in Latin by design, and the old all-Latin ratio
+# made any gist about foreign names unpassable; (2) an EN one_liner
+# may be Bengali only for a Bengali-source story, where no English
+# sentence exists at all. The lasting fix at source is still a real
+# Bengali summary sentence per v2 story (Step 6). The v1 fallback
+# still publishes: its BN summaries are real sentences.
 _GIST_CUTS_EN = [", while ", ", as ", ", after ", ", before ", ", which ",
                  ", where ", ", amid ", ", despite ", ", citing ",
                  ", pushing ", ", ending ", ", centring ", ", driven by ",
@@ -432,9 +443,17 @@ def gist_sentence(text, lang):
     return head
 
 
-def validate_one_liner(text, lang, story_id):
+def validate_one_liner(text, lang, story_id, allow_bn=False):
     """Raise ValueError unless text is a complete gist sentence. Never
-    silently accept a fragment: the caller must fail the run."""
+    silently accept a fragment: the caller must fail the run.
+
+    allow_bn (EN only): the story is Bengali-source -- no English
+    sentence exists anywhere in the run data for it (its EN
+    summary/detail are already Bengali, by the Step 4 design) -- so a
+    Bengali EN one_liner is the story's own text, not a leak. The
+    caller passes it only when the story's first quote is
+    Bengali-dominant; an English-source story still raises here.
+    """
     s = clean(text)
     if not s:
         raise ValueError(f"{story_id}: one_liner is empty")
@@ -458,15 +477,194 @@ def validate_one_liner(text, lang, story_id):
         raise ValueError(f"{story_id}: one_liner has no sentence ending: {s[:80]}")
     if lang == "bn" and _GIST_FACTLINE_RE.search(s):
         raise ValueError(f"{story_id}: one_liner is a fact line, not a gist: {s[:80]}")
-    if lang == "en" and re.search(r"[\u0980-\u09FF]", s):
+    if lang == "en" and not allow_bn and re.search(r"[\u0980-\u09FF]", s):
         raise ValueError(f"{story_id}: EN one_liner contains Bengali text: {s[:80]}")
     if lang == "bn":
         latin = re.findall(r"[A-Za-z]+", s)
         words = s.split()
         lower = [w for w in latin
                  if len(w) > 1 and w.islower() and w not in _GIST_FN_WORDS]
-        if len(lower) >= 2 or (words and len(latin) / len(words) > 0.40):
+        # Salad is LOWERCASE English prose. Capitalised Latin runs are
+        # proper nouns / titles, which v2 BN text deliberately keeps in
+        # Latin -- Step 6 keeps a proper noun with no Bangla form in its
+        # printed Latin form rather than guessing, and the BN overlay
+        # contract keeps publication names in English. The old test
+        # counted every Latin run (len(latin)/len(words) > 0.40), so a
+        # gist about foreign names -- 'Nvidia CEO Jensen Huang ...' --
+        # could never pass: the names alone are most of the words.
+        # Counting only the lowercase runs keeps the check's power
+        # against real salad (lowercase English phrases) while letting
+        # a Bengali gist that names foreign people/places through.
+        if len(lower) >= 2 or (words and len(lower) / len(words) > 0.40):
             raise ValueError(f"{story_id}: BN one_liner is mixed-language salad: {s[:80]}")
+
+
+_BN_SCRIPT_RE = re.compile(r"[\u0980-\u09FF]")
+_BN_CREDIT_RE = re.compile(r"সৌজন্যে|^\s*(ছবি|ভিডিও|সংগৃহীত)\s*:")
+_GIST_FACTLINE_PARTS_RE = re.compile(r"^(.*?):\s*(.+?)\s*\(([^)]*)\)\s*।?\s*$")
+_GIST_COLON_PARTS_RE = re.compile(r"^(.*?):\s*(.+?)\s*।?$")
+_GIST_DATE_TAIL_RE = re.compile(r"^(.*?)\s*\(([^)]*)\)\s*।?\s*$")
+_GIST_PAREN_RE = re.compile(r"\([^)]*\)")
+# Function / pronoun / question words: glue, never gist content. The
+# digest drops a token whose word is one of these in any case -- a
+# sentence-initial 'The' or 'It' is capitalised only by position,
+# not because it names anything.
+_BN_DIGEST_DROP = _GIST_FN_WORDS | {
+    "it", "its", "this", "that", "these", "those", "he", "she", "we",
+    "you", "they", "i", "is", "are", "was", "were", "be", "been",
+    "has", "have", "had", "will", "would", "can", "could", "should",
+    "may", "might", "do", "does", "did", "what", "which", "who",
+    "whom", "how", "why", "when", "while", "more", "most", "other",
+    "some", "any", "each", "after", "before", "over", "under", "into",
+    "about", "not", "no", "nor", "as", "only", "own", "same", "too",
+    "very", "just", "also", "than", "then", "so", "such"}
+
+
+def _bn_dominant(text):
+    """True when text carries more Bengali-script chars than Latin
+    letters -- i.e. the text is Bengali, not English with a Bengali
+    word in it."""
+    t = text or ""
+    bn = len(_BN_SCRIPT_RE.findall(t))
+    lat = len(re.findall(r"[A-Za-z]", t))
+    return bn > 0 and bn > lat
+
+
+def _close_bn(gist):
+    """Close a Bengali gist with a danda (any trailing '.' is the
+    Latin full stop, not a Bengali ending)."""
+    g = clean(gist).rstrip(".").rstrip()
+    if g and g[-1:] not in ("।", "?", "!", "”", '"'):
+        g += "।"
+    return g
+
+
+def _bn_digest(text):
+    """Telegraphic Bengali digest of an already-rendered line: keep
+    Bengali words, numbers and capitalised Latin runs (proper nouns);
+    drop every token carrying an untranslated lowercase English word
+    (verbs, glue words, hyphenated compounds such as 'collateral-free'
+    or 'Student-made' -- Step 6 drops verbs from labels for exactly
+    this reason: translating one in English word order produces word
+    salad, and the number + unit + date carry the fact). Drop
+    parenthesised groups with no Bengali script in them -- redundant
+    Latin glosses such as '(Bangladesh Bank)' / '(ICJ)' / '(budget)'
+    whose Bengali term already stands beside them; a Bengali date in
+    parens is kept. A paren group with no digit at all is dropped even
+    when it holds a Bengali word -- Step 4 sometimes leaves a bare
+    '( November)' (the day was never stated), and a dateless month in
+    parens is a fragment, not content. Nothing is added, translated
+    or invented: every surviving token comes from the input line."""
+    t = clean(text).replace("…", "").replace("...", "")
+    t = _GIST_PAREN_RE.sub(
+        lambda m: m.group(0)
+        if re.search(r"[0-9০-৯]", m.group(0)) else "",
+        t)
+    out = []
+    for tok in t.split():
+        tok = tok.strip(":,;")
+        if not tok:
+            continue
+        if not re.search(r"[\w\u0980-\u09FF%]", tok):
+            continue
+        runs = re.findall(r"[A-Za-z]+", tok)
+        if any(len(r) > 1 and r.islower() for r in runs):
+            continue
+        core = re.sub(r"[^A-Za-z]", "", tok).lower()
+        if core and core in _BN_DIGEST_DROP:
+            continue
+        out.append(tok)
+    return " ".join(out).strip().rstrip(",;:—-").strip()
+
+
+def bn_gist_for_story(item, fact_lines, event_date, headline, story_id):
+    """BN one_liner for one story: the best verified Bengali gist the
+    run data actually contains, in tiers. Returns (gist, notes).
+
+    Tier 1 -- the fact-line gist, exactly as before: when the first
+    fact line already is a real Bengali sentence it is used unchanged.
+    Tier 2 -- a real Bengali quote: Bengali-source articles carry real
+    Bengali sentences in facts_en; photo-credit lines are skipped
+    (they are not the news). Tier 3 -- a telegraphic digest of the
+    first fact line (glossary-rendered what + value/unit + Bengali
+    date, untranslated English dropped; see _bn_digest): the magazine's
+    own digest lines are telegraphic in exactly this way, and every
+    token is the story's own verified fact. Tier 3 has no verb -- the
+    glossary has no verb translations, and guessing one would invent
+    the news -- so the digest carries the topic, the key number and
+    the date; the BN summary beside it carries the full fact lines.
+    The lasting fix is a real Bengali sentence per story at source
+    (Step 6); until then this is the honest derivation. The result is
+    always passed through validate_one_liner: a digest that still
+    fails raises here and fails the run, never publishes silently.
+    """
+    notes = []
+    if fact_lines:
+        cand = gist_sentence(fact_lines[0], "bn")
+        try:
+            validate_one_liner(cand, "bn", story_id)
+            return cand, notes
+        except ValueError:
+            pass
+    for q in quotes_of(item):
+        if not _BN_SCRIPT_RE.search(q):
+            continue
+        if _BN_CREDIT_RE.search(q):
+            continue
+        cand = gist_sentence(q, "bn")
+        try:
+            validate_one_liner(cand, "bn", story_id)
+            notes.append("BN one_liner from the story's Bengali quote: "
+                         "the fact line is a fragment, not a sentence")
+            return cand, notes
+        except ValueError:
+            continue
+    if fact_lines:
+        line = clean(fact_lines[0])
+        m = _GIST_FACTLINE_PARTS_RE.match(line)
+        if m:
+            what_raw, val_raw, date_raw = m.group(1), m.group(2), m.group(3)
+        else:
+            m2 = _GIST_COLON_PARTS_RE.match(line)
+            if m2:
+                what_raw, val_raw, date_raw = m2.group(1), m2.group(2), ""
+            else:
+                m3 = _GIST_DATE_TAIL_RE.match(line)
+                if m3:
+                    what_raw, val_raw, date_raw = m3.group(1), "", m3.group(2)
+                else:
+                    what_raw, val_raw, date_raw = line.rstrip("।").strip(), "", ""
+        if not date_raw:
+            date_raw = bn_sanitise(event_date or "")
+        what = _bn_digest(what_raw)
+        val = _bn_digest(val_raw)
+        if not what and not val:
+            head = _close_bn(
+                _bn_digest(bn_sanitise(gist_sentence(headline, "bn"))))
+            if head:
+                validate_one_liner(head, "bn", story_id)
+                notes.append("BN one_liner digested from the headline: "
+                             "the first fact line digests to nothing")
+                return head, notes
+            raise ValueError(
+                f"{story_id}: BN one_liner has no gist material: "
+                f"fact line digests to nothing: {line[:80]}")
+        parts = [p for p in (what, val, clean(date_raw)) if p]
+        gist = _close_bn(" ".join(parts))
+        validate_one_liner(gist, "bn", story_id)
+        notes.append("BN one_liner is a telegraphic digest of the first "
+                     "fact line (topic + key number + date; no verb -- "
+                     "the glossary has no verb translations): the fact "
+                     "line is a fragment, not a sentence")
+        return gist, notes
+    cand = _close_bn(_bn_digest(bn_sanitise(gist_sentence(headline, "bn"))))
+    if cand:
+        validate_one_liner(cand, "bn", story_id)
+        notes.append("BN one_liner digested from the headline: no fact "
+                     "lines and no Bengali quote exist for this story")
+        return cand, notes
+    raise ValueError(f"{story_id}: BN one_liner has no gist material: "
+                     f"no fact lines, no Bengali quote, empty headline")
 
 
 def first_number(text):
@@ -733,6 +931,23 @@ def build_story_fields(item, article, day_iso, items_by_id):
     # present, never null. Page item first, article record fallback.
     image_url = (item.get("image_url") or article.get("image_url")
                  or "")
+    # --- one_liners ---------------------------------------------------
+    # BN first (tiered derivation -- see bn_gist_for_story). EN is the
+    # first quote as before, unless the story is Bengali-source: then
+    # no English sentence exists anywhere in the run data, so the EN
+    # one_liner reuses the Bengali gist -- exactly as the EN
+    # summary/detail/exam_facts are already Bengali for such stories.
+    bn_one, bn_notes = bn_gist_for_story(
+        item, fact_lines, event_date, headline, item.get("id") or "?")
+    notes.extend(bn_notes)
+    en_gist = gist_sentence(quotes[0], "en") if quotes else gist_sentence(headline, "en")
+    en_is_bn = _bn_dominant(en_gist)
+    if en_is_bn:
+        en_one = bn_one
+        notes.append("EN one_liner reuses the Bengali gist: Bengali-source "
+                     "story, no English sentence exists in the run data")
+    else:
+        en_one = en_gist
     en_story = {
         "id": "",  # filled by caller (CA number)
         "headline": headline,
@@ -750,7 +965,7 @@ def build_story_fields(item, article, day_iso, items_by_id):
                      "headline": headline,
                      "date": article_date,
                      "url": src.get("url", "")}],
-        "one_liner": gist_sentence(quotes[0], "en") if quotes else gist_sentence(headline, "en"),
+        "one_liner": en_one,
         "key_facts": key_facts,
         "what_happened": what_happened,
         "exam_qa": exam_qa_en,
@@ -772,7 +987,7 @@ def build_story_fields(item, article, day_iso, items_by_id):
         "exam_facts": bn_text,
         "key_people": "",
         "figures": bn_sanitise(figures),
-        "one_liner": gist_sentence(fact_lines[0], "bn") if fact_lines else "",
+        "one_liner": bn_one,
         "key_facts": bn_key_facts,
         "what_happened": fact_lines,
         "exam_qa": exam_qa_bn,
@@ -780,14 +995,15 @@ def build_story_fields(item, article, day_iso, items_by_id):
         "keywords": [bn_sanitise(k) for k in keywords],
         "detail": bn_sanitise(clean(item.get("focus_paragraph", ""))) or bn_text,
     }
-    if not bn_story["one_liner"]:
-        bn_story["one_liner"] = bn_sanitise(gist_sentence(headline, "bn"))
-        notes.append("BN one_liner fell back to the headline: no fact lines")
     # One-liner gate (2026-11-26 'এক লাইনে' fix): a fragment, a fact
     # line or mixed-language salad raises here and fails the run --
-    # it is never truncated or published silently. See the note on
-    # validate_one_liner: v2 BN fact lines usually fail this, by design.
-    validate_one_liner(en_story["one_liner"], "en", item.get("id") or "?")
+    # it is never truncated or published silently. bn_gist_for_story
+    # already validated the BN gist; both are re-validated here so a
+    # path that bypassed it is still caught (mirrors the self-check
+    # below). allow_bn is True only for Bengali-source stories, where
+    # the EN one_liner deliberately reuses the Bengali gist.
+    validate_one_liner(en_story["one_liner"], "en", item.get("id") or "?",
+                       allow_bn=en_is_bn)
     validate_one_liner(bn_story["one_liner"], "bn", item.get("id") or "?")
     return en_story, bn_story, notes
 
@@ -832,6 +1048,36 @@ def build_editorial_story(ed_item, day_iso, ca_id):
             keywords.append(w)
         if len(keywords) >= 5:
             break
+    # --- one_liners ---------------------------------------------------
+    # EN: the summary sentence as before. BN: the same sentence first;
+    # the মতামত slot has no Bengali sentence anywhere, so when it
+    # fails validation (English summary) fall back to a telegraphic
+    # digest of it (see _bn_digest) -- same treatment as a news
+    # story's Tier 3. If the summary itself is Bengali, the EN
+    # one_liner reuses the Bengali gist (no English sentence exists).
+    ed_en_gist = gist_sentence(summary_src, "en") if summary_src else gist_sentence(headline, "en")
+    ed_bn_gist = bn_sanitise(gist_sentence(summary_src, "bn")) if summary_src else bn_sanitise(gist_sentence(headline, "bn"))
+    try:
+        validate_one_liner(ed_bn_gist, "bn", ca_id)
+        ed_bn_one = ed_bn_gist
+    except ValueError:
+        ed_bn_one = _close_bn(_bn_digest(ed_bn_gist))
+        if not ed_bn_one:
+            ed_bn_one = _close_bn(
+                _bn_digest(bn_sanitise(gist_sentence(headline, "bn"))))
+            notes.append("BN one_liner digested from the editorial "
+                         "headline: the summary digests to nothing")
+        validate_one_liner(ed_bn_one, "bn", ca_id)
+        notes.append("BN one_liner is a telegraphic digest of the "
+                     "editorial summary: the মতামত slot has no Bengali "
+                     "sentence (no fact lines, no Bengali quote)")
+    ed_en_is_bn = _bn_dominant(ed_en_gist)
+    if ed_en_is_bn:
+        ed_en_one = ed_bn_one
+        notes.append("EN one_liner reuses the Bengali gist: Bengali-source "
+                     "editorial, no English sentence exists")
+    else:
+        ed_en_one = ed_en_gist
     en_story = {
         "id": ca_id,
         "headline": headline,
@@ -855,7 +1101,7 @@ def build_editorial_story(ed_item, day_iso, ca_id):
                      "headline": headline,
                      "date": article_date,
                      "url": clean(ed_item.get("url", ""))}],
-        "one_liner": gist_sentence(summary_src, "en") if summary_src else gist_sentence(headline, "en"),
+        "one_liner": ed_en_one,
         "key_facts": [{"label": "opinion",
                        "value": clean(ed_item.get("source", "")),
                        "original": summary_src}],
@@ -873,7 +1119,7 @@ def build_editorial_story(ed_item, day_iso, ca_id):
         "exam_facts": bn_sanitise(summary_src) if summary_src else bn_sanitise(headline),
         "key_people": "",
         "figures": bn_sanitise(f"প্রকাশিত {datetime.strptime(article_date, '%Y-%m-%d').strftime('%d %B %Y')}."),
-        "one_liner": bn_sanitise(gist_sentence(summary_src, "bn")) if summary_src else bn_sanitise(gist_sentence(headline, "bn")),
+        "one_liner": ed_bn_one,
         "key_facts": [{"label": "মতামত",
                        "value": bn_sanitise(clean(ed_item.get("source", ""))),
                        "original": bn_sanitise(summary_src)}],
@@ -884,7 +1130,8 @@ def build_editorial_story(ed_item, day_iso, ca_id):
         "detail": bn_sanitise(summary_src) if summary_src else bn_sanitise(headline),
     }
     # One-liner gate (2026-11-26 'এক লাইনে' fix): see build_story_fields.
-    validate_one_liner(en_story["one_liner"], "en", ca_id)
+    validate_one_liner(en_story["one_liner"], "en", ca_id,
+                       allow_bn=ed_en_is_bn)
     validate_one_liner(bn_story["one_liner"], "bn", ca_id)
     return en_story, bn_story, notes
 
@@ -911,6 +1158,12 @@ def mcq_filters(mcq, story, kept_stories, articles):
         return False, "stem does not end with '?'"
     if len(stem) < 12:
         return False, "stem too short"
+    # Negative stems are rejected by the gate (publish_v2 check 7):
+    # a Step 8 cloze can carry an incidental 'not' from its quote
+    # ("the government is not satisfied") -- never select it.
+    if (learning_module._NEG_STEM_RE.search(stem)
+            or learning_module._NEG_STEM_BN_RE.search(stem)):
+        return False, "negative stem"
     opts = mcq.get("options", {}) or {}
     vals = [clean(opts.get(k, "")) for k in ("ক", "খ", "গ", "ঘ")]
     if not vals[0]:
@@ -1199,7 +1452,11 @@ def timeline_map_stats(story):
 
 
 def convert(date_str, run_dir, staging_dir, learning_modules=False,
-            emit_timeline_map_stats=False, concept_chains_flag=False):
+            emit_timeline_map_stats=False, concept_chains_flag=False,
+            editions_dir=None):
+    # Phase 2: editions_dir is injectable (default: the live
+    # <root>/editions) so a replay / proof run can convert against a
+    # scratch copy of the live index without touching live files.
     day = datetime.strptime(date_str, "%Y-%m-%d").date()
     day_iso = date_str
     run_dir = Path(run_dir)
@@ -1568,6 +1825,10 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
               "revision_words": len(revision)}
     coverage = coverage_label(day)
     data = {
+        # Phase 4: versioned engine-app contract (CONTRACT.md).
+        # The app reads shape v1; a breaking change bumps
+        # CONTRACT_VERSION and must ship with an app update.
+        "contract_version": 1,
         "edition_date": day_iso,
         "edition_day": day.strftime("%A"),
         "coverage": coverage,
@@ -1580,6 +1841,14 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         "mcqs": [{k: v for k, v in m.items() if not k.startswith("_")}
                  for m in mcqs],
         "sources": sources,
+        # Phase 4 (additive, optional — old app builds ignore it):
+        # Bank 2026 practice questions (Analytical Skill from page
+        # stories' own verified numbers + Banking Knowledge from
+        # the curated base). Never part of the 25 recall MCQs.
+        "bank2026": {
+            "analytical_skill": questions.get("bank2026", []) or [],
+            "banking_knowledge": questions.get("banking", []) or [],
+        },
         "approved_by": "dry-run -- not approved",
         "approval_notes": ("Dry-run conversion of the v2 engine outputs for "
                            f"{day_iso}. NOT published, NOT approved under "
@@ -1616,7 +1885,8 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         "mcqs": {str(m["no"]): m["_bn"] for m in mcqs},
     }
     # --- staging index: copy the live index, append the new entry ------
-    live_index = load_json(EDITIONS_DIR / "index.json")
+    live_index = load_json(Path(editions_dir) / "index.json"
+                           if editions_dir else EDITIONS_DIR / "index.json")
     index = copy.deepcopy(live_index)
     index["editions"].append({
         "edition_date": day_iso,
@@ -1759,7 +2029,12 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     _ol_bad = []
     for s in stories_en:
         try:
-            validate_one_liner(s["one_liner"], "en", s["id"])
+            # allow_bn mirrors the derivation rule, keyed on the story's
+            # own EN summary (Bengali for Bengali-source stories) --
+            # never on the one_liner itself, so a Bengali leak into an
+            # English-source story's EN one_liner still fails here.
+            validate_one_liner(s["one_liner"], "en", s["id"],
+                               allow_bn=_bn_dominant(s.get("summary", "")))
         except ValueError as _e:
             _ol_bad.append(str(_e))
     for sid, bs in stories_bn.items():
@@ -1904,7 +2179,7 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         ["story.key_people", "EMPTY -- v2 has no key_people anywhere"],
         ["story.figures (EN)", "value+unit per fact, else first number in the quote; fallback publication date"],
         ["story.sources", "v2 page item sources (name+url), headline = story headline"],
-        ["story.one_liner (EN)", "first fact quote as a complete gist sentence (never truncated; validated -- see gist_sentence/validate_one_liner)"],
+        ["story.one_liner (EN)", "first fact quote as a complete gist sentence (never truncated; validated -- see gist_sentence/validate_one_liner); Bengali-source stories reuse the Bengali gist (no English sentence exists in the run data for them)"],
         ["story.key_facts (EN)", "facts_en: label = 'what' (<=12 words), value = value+unit or fact date or first number, original = verbatim quote"],
         ["story.what_happened (EN)", "one bullet per facts_en quote"],
         ["story.exam_qa (EN)", "filtered v2 Q&A for the story (HTML dropped, why-QA excluded, exactly 2 -- renovated-archive standard)"],
@@ -1916,7 +2191,7 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         ["story.keywords", "headline content words (len>=4, stopwords removed, max 5)"],
         ["story.detail (EN)", "all facts_en quotes joined"],
         ["BN story.headline", "v2 headline, bn_sanitised (digits/months/Tk) -- NOT translated"],
-        ["BN story.one_liner", "first fact line as a complete gist sentence (never truncated; validated -- fact-line fragments and mixed-language salad RAISE instead of publishing; see gist_sentence/validate_one_liner)"],
+        ["BN story.one_liner", "tiered gist (bn_gist_for_story): a real Bengali sentence when one exists (first fact line, else a Bengali quote), else a telegraphic digest of the first fact line (topic + key number + date, untranslated English dropped, no verb); always validated -- fact-line fragments and lowercase-English salad RAISE instead of publishing; see gist_sentence/validate_one_liner"],
         ["BN story.summary / exam_facts", "v2 fact_lines joined"],
         ["BN story.why_it_matters", "score-3: real [পটভূমি] line minus marker; else 'মনে রাখার তথ্য: <first fact line>'"],
         ["BN story.figures", "bn_sanitised EN figures"],
@@ -2092,6 +2367,10 @@ def main(argv=None):
                          "(v2) to every story and set renovation_format "
                          "'learning-module-v2'. Default OFF -- the live "
                          "daily path never passes this flag.")
+    ap.add_argument("--editions-dir", default="",
+                    help="editions dir holding the live index.json "
+                         "(default <root>/editions); a scratch copy for "
+                         "replay / proof runs")
     ap.add_argument("--concept-chains", action="store_true",
                     help="opt-in ONLY: attach a concept_chain (2-4 nodes + "
                          "quizzes, verified-only) to every story with a "
@@ -2114,7 +2393,8 @@ def main(argv=None):
         args.date, run_dir, staging,
         learning_modules=args.learning_modules,
         emit_timeline_map_stats=args.emit_timeline_map_stats,
-        concept_chains_flag=args.concept_chains)
+        concept_chains_flag=args.concept_chains,
+        editions_dir=args.editions_dir or None)
     failed = [c for c in report["self_checks"] if not c["ok"]]
     return 1 if failed else 0
 

@@ -851,43 +851,206 @@ def dedupe_by_url(items):
 
 # ---------------------------------------------------------------- bodies
 
+def _fetch_one_body(a, timeout=25, attempts=2):
+    """Fetch the full body for ONE article dict, in place.
+
+    Direct URLs only: Google News redirects get body_error
+    "no direct URL"; a robots.txt disallow gets "robots.txt
+    disallows". A fetch that succeeds but cleans to empty text gets
+    body_error "empty body". Returns True when body_text is
+    non-empty. Shared by fetch_bodies_for_kept (Step 4, kept only)
+    and fetch_bodies_for_mains (Phase 3, every cluster main before
+    Step 3 decides)."""
+    a.setdefault("body_text", "")
+    a.setdefault("body_error", "")
+    if not _is_direct(a.get("url") or ""):
+        a["body_text"] = ""
+        a["body_error"] = "no direct URL"
+        return False
+    if not common.robots_allowed(a["url"]):
+        a["body_text"] = ""
+        a["body_error"] = "robots.txt disallows"
+        return False
+    body = ""
+    last_err = ""
+    for _attempt in range(max(1, attempts)):
+        try:
+            body = common.clean_body_text(
+                common.fetch_text(a["url"], timeout=timeout),
+                title=a.get("title") or "")
+            last_err = ""
+            break
+        except Exception as e:  # noqa: BLE001 - recorded, not raised
+            last_err = str(e)
+    if body:
+        a["body_text"] = body[:4000]
+        a["body_error"] = ""
+        return True
+    a["body_text"] = ""
+    a["body_error"] = last_err or "empty body"
+    return False
+
+
 def fetch_bodies_for_kept(articles):
     """Fetch body text for a given list of kept article dicts (Step 3
-    output). Direct URLs only: Google News redirects get body_error
-    "no direct URL". A robots.txt disallow gets body_error
-    "robots.txt disallows". Returns (ok, tried). Mutates the dicts
-    in place (body_text / body_error)."""
+    output). Sequential, 25 s timeout, one retry — the Step 4 path.
+    Returns (ok, tried). Mutates the dicts in place."""
     ok = tried = 0
     for a in articles:
-        a.setdefault("body_text", "")
-        a.setdefault("body_error", "")
         if not _is_direct(a.get("url") or ""):
-            a["body_text"] = ""
-            a["body_error"] = "no direct URL"
+            _fetch_one_body(a)
             continue
         if not common.robots_allowed(a["url"]):
-            a["body_text"] = ""
-            a["body_error"] = "robots.txt disallows"
+            _fetch_one_body(a)
             continue
         tried += 1
-        body = ""
-        last_err = ""
-        for _attempt in range(2):  # one retry: servers often close mid-read
-            try:
-                body = common.clean_body_text(
-                    common.fetch_text(a["url"]), title=a.get("title") or "")
-                last_err = ""
-                break
-            except Exception as e:
-                last_err = str(e)
-        if body:
-            a["body_text"] = body[:4000]
-            a["body_error"] = ""
+        if _fetch_one_body(a):
             ok += 1
-        else:
-            a["body_text"] = ""
-            a["body_error"] = last_err
     return ok, tried
+
+
+# Phase 3 — full body BEFORE any decision. Every cluster main is
+# fetched (threaded) before Step 3 runs; a main with no fetchable
+# body is rejected by the decider, never scored on a headline alone.
+# Measured 2026-11-30 (1,481 mains, 8 workers, 25 s timeout):
+# 986 fetched, 564 s. The pre-decision fetch therefore uses 16
+# workers, a 12 s timeout and ONE attempt — a slow or dead source
+# must not hold the morning run hostage; the kept-item Step 4 fetch
+# (25 s, one retry) still applies to the survivors. Sources that
+# cannot be fetched at all from this VM (Jugantor 0/407, BSS,
+# Dhaka Tribune, Ittefaq, Jago News 24, Bangla Tribune — all HTTP
+# 403 on direct article pages; the four blocked Bangla papers in
+# SOURCES.md) are reported as unreachable in the run report, never
+# silently skipped or pretended.
+BODY_FETCH_WORKERS = 16
+BODY_FETCH_TIMEOUT = 12
+
+
+def fetch_bodies_for_mains(articles, workers=BODY_FETCH_WORKERS,
+                           timeout=BODY_FETCH_TIMEOUT, attempts=1):
+    """Fetch bodies for every article in `articles` (cluster mains),
+    in parallel. Returns (ok, tried, errors) where errors is
+    {body_error: count} over the failures. Mutates the dicts in
+    place (body_text / body_error). Articles that already carry a
+    non-empty body_text are skipped (counted as ok, not re-fetched).
+    Phase 4: articles that already carry a non-empty body_error
+    from a persisted bodies cache (see load_bodies_cache) are ALSO
+    skipped — the failure was already recorded once, and re-running
+    Step 3 must not re-fetch ~10 minutes of bodies to reach the
+    same verdict. A fresh collect never sets body_error, so this
+    only bites on cache-loaded articles."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    tried = [a for a in articles
+             if not (a.get("body_text") or "").strip()
+             and not (a.get("body_error") or "").strip()]
+
+    def _one(a):
+        return _fetch_one_body(a, timeout=timeout, attempts=attempts)
+
+    # ok = articles WITH a body, whether fetched now or restored
+    # from the cache. Prefilled-error articles are skipped, not
+    # counted as ok (they have no body).
+    ok = sum(1 for a in articles if (a.get("body_text") or "").strip())
+    if tried:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for got in ex.map(_one, tried):
+                if got:
+                    ok += 1
+    from collections import Counter
+    errors = Counter((a.get("body_error") or "")[:80]
+                     for a in articles if not (a.get("body_text") or ""))
+    return ok, len(articles), dict(errors)
+
+
+def save_bodies_cache(articles, path):
+    """Persist every fetched body (and every recorded fetch failure)
+    for one date: {date, articles: {id: {body_text, body_error,
+    source, url, fetched_at}}}. Full bodies are the edition's
+    evidence — Step 5 and the content gate check against the exact
+    text the edition was built from, so the cache stores the text,
+    not a summary. Written by run_v2 Step 1b; read back by
+    load_bodies_cache before the next Step 1b, so Step 3 can be
+    re-run without re-fetching (~10 min/day saved on a replay).
+    A cache entry is only ever used for the SAME date's articles
+    (ids are per-day collection ids); a stale cache for another
+    date is ignored by the caller, which checks the date field."""
+    import datetime as _dt
+    import json as _json
+    from pathlib import Path as _Path
+    recs = {}
+    for a in (articles or []):
+        aid = a.get("id")
+        if not aid:
+            continue
+        recs[aid] = {
+            "body_text": a.get("body_text") or "",
+            "body_error": a.get("body_error") or "",
+            "source": a.get("source", ""),
+            "url": a.get("url", ""),
+            "fetched_at": _dt.datetime.now(
+                _dt.timezone.utc).isoformat(),
+        }
+    p = _Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(_json.dumps(
+        {"date": p.name.replace("bodies-cache-", "").replace(".json", ""),
+         "articles": recs},
+        ensure_ascii=False, indent=1), encoding="utf-8")
+    return len(recs)
+
+
+def load_bodies_cache(articles, path):
+    """Apply a bodies cache (see save_bodies_cache) to ``articles``
+    in place. Returns (restored_with_body, restored_with_error).
+    Only entries whose URL matches the article's URL are applied —
+    an id collision across collects must never attach the wrong
+    body to an article."""
+    import json as _json
+    from pathlib import Path as _Path
+    p = _Path(path)
+    if not p.exists():
+        return 0, 0
+    try:
+        doc = _json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return 0, 0
+    cached = doc.get("articles") or {}
+    n_body = n_err = 0
+    for a in (articles or []):
+        rec = cached.get(a.get("id", ""))
+        if not isinstance(rec, dict):
+            continue
+        if (rec.get("url") or "") != (a.get("url") or ""):
+            continue
+        if (rec.get("body_text") or "").strip():
+            a["body_text"] = rec["body_text"]
+            a["body_error"] = ""
+            n_body += 1
+        elif (rec.get("body_error") or "").strip():
+            a["body_text"] = ""
+            a["body_error"] = rec["body_error"]
+            n_err += 1
+    return n_body, n_err
+
+
+def pick_main_with_bodies(cluster):
+    """Re-pick a cluster's main AFTER bodies are fetched: the best
+    (fullest body, most authoritative source) wins. Order: has a
+    body first, then the pick_main order (source tier, direct URL,
+    earliest published, most detailed title + summary), then the
+    longest body. A cluster whose every member failed to fetch
+    keeps the pick_main winner (it will be rejected for no body,
+    with the reason recorded)."""
+    def key(a):
+        pub = common.parse_pubdate(a.get("published") or "")
+        return (0 if (a.get("body_text") or "").strip() else 1,
+                _source_tier(a.get("source") or ""),
+                0 if _is_direct(a.get("url") or "") else 1,
+                pub or datetime.max.replace(tzinfo=timezone.utc),
+                -(len(a.get("title") or "") + len(a.get("summary") or "")),
+                -len(a.get("body_text") or ""))
+    return min(cluster, key=key)
 
 
 # ------------------------------------------------------- slug titles
@@ -1098,7 +1261,15 @@ def resolve_slug_titles(articles, clusters=None, max_workers=TITLE_RESOLVE_WORKE
 
 # ---------------------------------------------------------------- collect
 
-PASTE_DIR = Path(__file__).resolve().parent.parent / "engine" / "paste"
+# Phase 2 (one engine): v1 lives at engine-v1/ in the unified layout
+# (engine/ in the old live layout). The paste dir is v1's paste dir
+# in either layout; try the unified path first.
+_PASTE_CANDIDATES = (
+    Path(__file__).resolve().parent.parent / "engine-v1" / "paste",
+    Path(__file__).resolve().parent.parent / "engine" / "paste",
+)
+PASTE_DIR = next((p for p in _PASTE_CANDIDATES if p.is_dir()),
+                 _PASTE_CANDIDATES[0])
 
 
 def read_paste_file(day, path=None):

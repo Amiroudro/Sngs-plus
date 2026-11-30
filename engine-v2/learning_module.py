@@ -295,13 +295,17 @@ def load_enrichment(path=ENRICHMENT_PATH):
 
 
 def find_gk_entry(headline, topic, entries):
-    """First entry whose headline keywords all appear (case-insensitive
-    substring) in the headline. No entry -> None (marker)."""
+    """First entry whose headline keywords appear (case-insensitive
+    substring) in the headline. Phase 4: ANY keyword matches (was:
+    ALL keywords) — an entry lists its name in English and Bangla
+    plus its key instruments ("monetary policy", "repo rate",
+    "crr", "slr"), and a story names only one of them. No entry
+    -> None (marker)."""
     hl = clean(headline or "").lower()
     for e in entries or []:
         match = (e or {}).get("match", {}) or {}
         kws = [str(k).lower() for k in match.get("headline_keywords", [])]
-        if kws and all(k in hl for k in kws):
+        if kws and any(k in hl for k in kws):
             return e
     return None
 
@@ -503,6 +507,20 @@ def _quote_numbers(quote):
             r"\s*(crore|lakh|thousand|million|billion|percent|%)?",
             text):
         raw = m.group(1).rstrip(",.")
+        end = m.end(1)
+        # Phase 2: a decimal glued to its unit ("$52.62million", as
+        # the body text writes it) must not be split: the lookahead
+        # above rejects "52.62" (followed by "m") and falls back to
+        # "52", so the cloze blanks only "52" and the answer '৫২'
+        # cannot trace to the verified value '৫২.৬২'. Extend the
+        # token over ".<digits>" when it follows immediately.
+        while end < len(text) and text[end] == "." \
+                and end + 1 < len(text) and text[end + 1].isdigit():
+            j = end + 1
+            while j < len(text) and text[j].isdigit():
+                j += 1
+            raw = text[m.start(1):j]
+            end = j
         try:
             number = float(raw.replace(",", ""))
         except ValueError:
@@ -512,7 +530,7 @@ def _quote_numbers(quote):
         if re.fullmatch(r"\d{4}", raw) and 1900 <= int(raw) <= 2100:
             continue
         unit = (m.group(2) or "").lower()
-        out.append((number, raw, unit, m.start(1), m.end(1)))
+        out.append((number, raw, unit, m.start(1), end))
     return out
 
 
@@ -879,6 +897,15 @@ def _build_mcq_practice(en_story, item, ctx):
     def _accept(cand):
         if cand is None:
             return False
+        # No negative stems in mcq_practice: validate_module (the
+        # gate) rejects any stem matching the negative regex, and
+        # Step 8 / recall-card cloze quotes can carry an incidental
+        # 'not' ("the government is not satisfied") that is not a
+        # negative question at all. Filter here, at the one funnel
+        # every synthesis tier passes through.
+        _q = clean(cand.get("question", ""))
+        if _NEG_STEM_RE.search(_q) or _NEG_STEM_BN_RE.search(_q):
+            return False
         if norm(cand["options"][cand["correct"]]) in used_values:
             return False
         if norm(cand["question"]) in seen_questions:
@@ -1057,9 +1084,22 @@ def _build_verified_facts(en_story, item, ctx):
     for f in item.get("facts_en", []) or []:
         facts_by_value.setdefault(norm(f.get("value", "")), f)
     out = []
-    for kf in en_story.get("key_facts", []) or []:
+    for idx, kf in enumerate(en_story.get("key_facts", []) or []):
         val = clean(kf.get("value", ""))
         if not val:
+            # Numberless fact (no value anywhere in facts_en, e.g. a
+            # meeting request): the verified value is the story's own
+            # Bengali fact line for this fact -- never invented, never
+            # left empty (the gate requires a non-empty list).
+            _fl = (item.get("fact_lines", []) or [])
+            _value_bn = clean(_fl[idx]) if idx < len(_fl) else ""
+            if not _value_bn:
+                continue
+            out.append({"label": clean(kf.get("label", "")).rstrip("…").strip()
+                        or "তথ্য",
+                        "value": _value_bn,
+                        "date": bn_date(en_story.get("article_date", "")),
+                        "source": pub})
             continue
         f = facts_by_value.get(norm(val.split()[0] if val.split() else val))
         quote = clean(kf.get("original", ""))
@@ -1128,8 +1168,26 @@ def _build_written_prep(en_story, bn_story, item, ctx):
         sents = [re.sub(r"^\[পটভূমি\]\s*", "", s) for s in sents]
         sents = [s for s in sents if s]
         if a.get("question") and sents:
-            analytical = {"question": clean(a.get("question")),
-                          "outline": sents[:4]}
+            if len(sents) >= 2:
+                analytical = {"question": clean(a.get("question")),
+                              "outline": sents[:4]}
+            else:
+                # One run-on sentence (no sentence boundaries): keep
+                # the Step 8 question, outline from the story's own
+                # why-line + fact lines (the generic template) --
+                # the gate needs 2-4 outline bullets.
+                _why = clean(item.get("why_important", ""))
+                _why = re.sub(r"^\[পটভূমি\]\s*", "", _why)
+                _outline = ([_why] if _why else []) + fact_lines[:2]
+                _outline = _outline[:3]
+                if len(_outline) < 2:
+                    _outline = fact_lines[:2] or \
+                        [clean(en_story.get("summary", ""))]
+                analytical = {"question": clean(a.get("question")),
+                              "outline": _outline}
+                notes.append("written_prep analytical: Step 8 question; "
+                             "outline is the story's own facts (answer "
+                             "was one run-on sentence)")
         break
     if analytical is None:
         why = clean(item.get("why_important", ""))
@@ -1185,7 +1243,17 @@ def _build_vocabulary(en_story, ctx):
     return out, notes
 
 
-def _build_revision(en_story, bn_story, item, ctx, written_prep):
+def _build_revision(en_story, bn_story, item, ctx, written_prep,
+                    mcqs=None):
+    """Revision flashcards for one story (3-5, validator floor 3).
+
+    Sources in order: the story's own Step 8 Q&A (minus the
+    why-important question), then its recall-card cloze questions,
+    then — Phase 3 fix for the Replay B CA08 latent failure (2
+    cards) — the story's own mcq_practice questions (stem as the
+    question, correct option as the answer), which always trace to
+    the story because mcq_practice is itself gated on it.
+    """
     notes = []
     flashcards = []
     seen_q = set()
@@ -1226,6 +1294,21 @@ def _build_revision(en_story, bn_story, item, ctx, written_prep):
             if norm(qq) in seen_q:
                 continue
             flashcards.append({"q": qq, "a": bn_value(ans, "", cloze) or ans})
+            seen_q.add(norm(qq))
+    if len(flashcards) < 3:
+        # Third fallback (Phase 3): the story's own MCQ practice.
+        # Every mcq_practice answer already traces to this story,
+        # so a flashcard built from it is honest by construction.
+        for m in (mcqs or []):
+            if len(flashcards) >= 3:
+                break
+            qq = clean(m.get("question", ""))
+            opts = m.get("options") or []
+            ci = m.get("correct")
+            aa = clean(opts[ci]) if isinstance(ci, int) and 0 <= ci < len(opts) else ""
+            if not qq or not aa or norm(qq) in seen_q:
+                continue
+            flashcards.append({"q": qq, "a": aa})
             seen_q.add(norm(qq))
     if ctx.get("is_editorial") and len(flashcards) < 3:
         headline = clean(en_story.get("headline", ""))
@@ -1298,7 +1381,7 @@ def build_module(en_story, bn_story, item, ctx):
     vocabulary, vocab_notes = _build_vocabulary(en_story, ctx)
     notes.extend(vocab_notes)
     revision, rev_notes = _build_revision(en_story, bn_story, item, ctx,
-                                          written_prep)
+                                          written_prep, mcqs=mcqs)
     notes.extend(rev_notes)
     deep_prep = _build_deep_prep(en_story, entry)
     if entry is None:

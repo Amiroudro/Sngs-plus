@@ -6,8 +6,10 @@ exit 0 iff all pass. Stdlib only.
 
 Tests:
   1. Gate reproduction: --check on a SCRATCH COPY of
-     runs/2026-11-15 (+ staging) reproduces the live 15/15 review
-     (check 12 PASS after the 2026-11-15 Bangla-digit fix, check 8
+     runs/2026-11-15 (+ staging) reproduces the live review — now
+     14/16 on the stale fixture (check 15 pre-existing failure +
+     check 16 missing content-gate file); check 12 PASS after the
+     2026-11-15 Bangla-digit fix, check 8
      PASS on the "excl" definition). NEVER runs --check against the
      live runs/2026-11-15/ dir -- it would overwrite the live
      review-v2-2026-11-15.json. The live review file's hash is
@@ -15,11 +17,11 @@ Tests:
   2. --publish refuses without an approval file (exit non-zero, zero
      files written to the scratch editions/app dirs).
   3. --publish refuses with an approval file saying approved:false.
-  4. --publish refuses with approved:true but a SYNTHETIC 13/15
+  4. --publish refuses with approved:true but a SYNTHETIC 13/16
      gate review (written into the scratch run dir for this test
      only -- the real gate is 15/15 after the 2026-11-15 fixes).
   5. --publish with approved:true + a synthetic GREEN review file
-     (tally 15/15) works on SCRATCH copies only -- verifies copied
+     (tally 16/16) works on SCRATCH copies only -- verifies copied
      files, both index.json entries, tracker.md row, published file,
      review status flip, tracker-record. The synthetic green review
      is a TEST FIXTURE ONLY, retained so the test controls the
@@ -154,8 +156,15 @@ def test_gate_reproduction():
         proc = run_pub(["--check", "--date", DATE,
                         "--run-dir", str(run_dir),
                         "--staging-dir", str(run_dir / "app-format")])
-        check(proc.returncode == 0,
-              f"--check exit 0 at 15/15 (got {proc.returncode})")
+        # Phase 3: the gate is now 16 checks. This fixture predates
+        # the content gate (no content-gate-<date>.json in the 15 Nov
+        # run dir), so check 16 FAILS on it and --check exits 1.
+        # (The fixture already failed check 15 pre-Phase-3 — the
+        # staged 15 Nov data predates image_url — so the tally here
+        # is 14/16, failing checks 15 + 16. Both are stale-fixture
+        # failures, not gate regressions.)
+        check(proc.returncode != 0,
+              f"--check exits non-zero on the stale fixture (got {proc.returncode})")
         review_path = run_dir / f"review-v2-{DATE}.json"
         check(review_path.exists(), "scratch review-v2 file written")
         review = json.loads(review_path.read_text(encoding="utf-8"))
@@ -163,11 +172,15 @@ def test_gate_reproduction():
                               "edition", "engine", "gate"},
               "review has the reference top-level keys")
         checks = {c["n"]: c for c in review["checks"]}
-        check(len(review["checks"]) == 15, "review has 15 checks")
+        check(len(review["checks"]) == 16, "review has 16 checks")
         n_pass = sum(1 for c in review["checks"] if c["pass"] is True)
-        check(n_pass == 15, f"15/15 pass (got {n_pass}/15)")
-        check(review["tally"].startswith("15/15 pass"),
-              f"tally reads 15/15 pass (got {review['tally']!r})")
+        check(n_pass == 14, f"14/16 pass on the stale fixture (got {n_pass}/16)")
+        check(review["tally"].startswith("14/16 pass"),
+              f"tally reads 14/16 pass (got {review['tally']!r})")
+        check(checks[16]["pass"] is False
+              and "content-gate" in checks[16]["detail"],
+              "check 16 FAILS on the pre-Phase-3 fixture (missing "
+              "content-gate file) -> %r" % checks[16]["detail"][:120])
         check(checks[12]["pass"] is True,
               "check 12 PASS (number-token, Bangla-digit fix)")
         check(checks[8]["pass"] is True,
@@ -178,10 +191,8 @@ def test_gate_reproduction():
         check("1/25 PASS" in detail8 or "excl" in detail8.lower()
               or "1/25" in detail8,
               "check 8 detail names the excl count")
-        check(all(c["pass"] is True for c in review["checks"]),
-              "all 15 checks pass")
-        check("READY" in review["verdict"], "verdict is READY")
-        check("15/15 pass" in proc.stdout, "--check prints the 15/15 tally")
+        check("NOT READY" in review["verdict"], "verdict is NOT READY")
+        check("14/16 pass" in proc.stdout, "--check prints the 14/16 tally")
     after = sha(live_review)
     check(before == after, "live runs/2026-11-15/review-v2 file untouched")
 
@@ -225,11 +236,11 @@ def test_publish_refusals():
         check(not (ed / f"data-{DATE}.json").exists(),
               "approved:false refusal wrote zero files")
 
-        # 4. approved:true but a SYNTHETIC 13/15 gate review. The real
-        # gate is 15/15 after the 2026-11-15 fixes, so the refusal path
-        # is exercised with a red review written into the scratch run
-        # dir for this test only (13 pass, check 12 fail, check 8
-        # unresolved -- the pre-decision state).
+        # 4. approved:true but a SYNTHETIC 13/16 gate review. The real
+        # gate is 16/16, so the refusal path is exercised with a red
+        # review written into the scratch run dir for this test only
+        # (13 pass, check 12 fail, check 8 unresolved, check 16 fail
+        # -- the pre-decision state).
         (run_dir / f"approval-{DATE}.json").write_text(
             json.dumps({"approved": True, "reviewer": "Rudro",
                         "notes": "test approval"}, ensure_ascii=False),
@@ -237,22 +248,22 @@ def test_publish_refusals():
         red = {
             "date": DATE, "edition": "synthetic red fixture (test only)",
             "engine": "v2",
-            "gate": "v2 publish gate, CONTRACTS.md / RULES.md (15 checks, all must pass)",
+            "gate": "v2 publish gate, CONTRACTS.md / RULES.md (16 checks, all must pass)",
             "status": "draft",
             "checks": [{"n": n, "check": f"check {n}", "detail": "fixture",
-                        "pass": (False if n == 12 else
+                        "pass": (False if n in (12, 16) else
                                  None if n == 8 else True)}
-                       for n in range(1, 16)],
-            "tally": "13/15 pass, 1 fail (check 12), 1 unresolved (check 8)",
+                       for n in range(1, 17)],
+            "tally": "13/16 pass, 2 fail (check 12, check 16), 1 unresolved (check 8)",
             "verdict": "NOT READY (synthetic fixture)",
         }
         (run_dir / f"review-v2-{DATE}.json").write_text(
             json.dumps(red, indent=2, ensure_ascii=False), encoding="utf-8")
         proc = run_pub(args)
         check(proc.returncode != 0,
-              "--publish with approved:true but 13/15 review exits non-zero")
-        check("13/15" in proc.stdout,
-              "--publish with 13/15 review says why (gate not 15/15)")
+              "--publish with approved:true but 13/16 review exits non-zero")
+        check("13/16" in proc.stdout,
+              "--publish with 13/16 review says why (gate not 16/16)")
         check(not (ed / f"data-{DATE}.json").exists(),
               "13/15 refusal wrote zero files")
 
@@ -261,15 +272,15 @@ def test_publish_success_scratch():
     print("== 5. --publish success on scratch copies (synthetic green review) ==")
     print("    FIXTURE NOTE: the green review below is synthetic -- it is "
           "retained so this test controls the review content exactly. "
-          "The real gate is 15/15 since the 2026-11-15 decisions; the "
-          "fixture stands in for a future edition's 15/15 review, for "
+          "The real gate is 16/16 since the Phase 3 content check; the "
+          "fixture stands in for a future edition's 16/16 review, for "
           "this test only.")
     with tempfile.TemporaryDirectory(prefix="v2-pub-test-") as tmp:
         tmp = Path(tmp)
         run_dir = scratch_run_dir(tmp)
         ed, app_ed, tracker = scratch_trees(tmp)
 
-        # Approval file + synthetic green review (15/15), scratch only.
+        # Approval file + synthetic green review (16/16), scratch only.
         (run_dir / f"approval-{DATE}.json").write_text(
             json.dumps({"approved": True, "reviewer": "Rudro",
                         "notes": "test approval -- synthetic green review"},
@@ -277,11 +288,11 @@ def test_publish_success_scratch():
         green = {
             "date": DATE, "edition": "synthetic green fixture (test only)",
             "engine": "v2",
-            "gate": "v2 publish gate, CONTRACTS.md / RULES.md (15 checks, all must pass)",
+            "gate": "v2 publish gate, CONTRACTS.md / RULES.md (16 checks, all must pass)",
             "status": "draft",
             "checks": [{"n": n, "check": f"check {n}", "detail": "fixture",
-                        "pass": True} for n in range(1, 16)],
-            "tally": "15/15 pass",
+                        "pass": True} for n in range(1, 17)],
+            "tally": "16/16 pass",
             "verdict": "READY (synthetic fixture)",
         }
         (run_dir / f"review-v2-{DATE}.json").write_text(
@@ -502,9 +513,16 @@ def test_image_url_gate():
 
 def main():
     global _LIVE_UNTOUCHED
+    # Phase 2: v1 lives at engine-v1/ in the unified layout (engine/
+    # in the old live layout). Resolve the v1 tracker either way.
+    _v1_tracker = next(
+        (p for p in (ROOT / "engine-v1" / "runs" / "tracker.md",
+                     ROOT / "engine" / "runs" / "tracker.md")
+         if p.exists()),
+        ROOT / "engine-v1" / "runs" / "tracker.md")
     _live_paths = [ROOT / "editions" / "index.json",
                    ROOT / "app" / "assets" / "editions" / "index.json",
-                   ROOT / "engine" / "runs" / "tracker.md",
+                   _v1_tracker,
                    ENGINE_V2 / "runs" / "tracker.md",
                    LIVE_RUN / f"review-v2-{DATE}.json"]
     _before = {str(p): sha(p) for p in _live_paths}

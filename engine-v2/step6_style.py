@@ -406,6 +406,46 @@ def _render_value(value):
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
+def _number_tokens(text):
+    """Number tokens in text, commas stripped ("1,364" -> "1364")."""
+    return [t.replace(",", "") for t in
+            re.findall(r"\d[\d,]*(?:\.\d+)?", text or "")]
+
+
+def _missing_quote_numbers(fact, line_bn):
+    """Numbers in the fact's verified quote that the Bangla line drops.
+
+    Step 4 facts carry a value (and a date); the Bangla line renders
+    the what + value + date. Any other number in the fact's own
+    verbatim quote -- the sentence Step 5 already verified -- never
+    reaches the line, so the converter's BN summary (built from the
+    page's truncated fact lines) loses it while the EN summary (built
+    from the quotes) keeps it. Edition 24 CA05 was exactly this: the
+    quote says "11 companies selling 768 categories of products",
+    the fact value is only 28.5, and 768 vanished from the Bengali
+    summary until a hand repair. Returns the missing tokens in
+    source order, deduped. Only quote numbers -- never invented.
+    """
+    quote = fact.get("quote") or ""
+    if not quote:
+        return []
+    line_latin = line_bn.translate(
+        str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
+    present = set(_number_tokens(line_latin))
+    out = []
+    for tok in _number_tokens(quote):
+        if tok not in present and tok not in out:
+            out.append(tok)
+    # Phase 2 guard: a dump-quote (Step 4 occasionally stores a whole
+    # article paragraph as one fact's quote) carries every number in
+    # the article -- appending all of them would be unreadable soup.
+    # Only short, sentence-like quotes contribute, and at most 2
+    # numbers per line. Dump-quotes are a Step 4 issue for Phase 3.
+    if len(quote) > 500:
+        return []
+    return out[:2]
+
+
 def render_bangla(facts, topic_primary="", lang="bn", english_first=True):
     """Render fact lines in Bangla (or English when lang != 'bn').
 
@@ -429,6 +469,14 @@ def render_bangla(facts, topic_primary="", lang="bn", english_first=True):
             if date_bn != "উল্লেখ নেই":
                 parts.append(" (" + date_bn + ")")
             line = "".join(parts).strip()
+            # Phase 2 (Edition 24 CA05 '768'): numbers the verified
+            # quote carries but the line drops are appended in Bengali
+            # digits, so the BN summary keeps every figure the EN
+            # summary has. Sourced from the quote only, never invented.
+            missing = _missing_quote_numbers(fact, line)
+            if missing:
+                line += (" (" + "; ".join(to_bangla_digits(t)
+                                           for t in missing) + ")")
             if not line.endswith("।"):
                 line += "।"
             lines.append(line)

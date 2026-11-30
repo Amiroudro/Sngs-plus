@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """v2 publish gate + publish (Nirjas engine v2).
 
-Implements the 15-check v2 publish gate from engine-v2/CONTRACTS.md
+Implements the 16-check v2 publish gate from engine-v2/CONTRACTS.md
+(15 form checks + check 16, the Phase 3 content gate)
 ("V2 publish gate") and the publish step that runs only after a human
 approval file exists.
 
   python3 publish_v2.py --check --date YYYY-MM-DD
       [--run-dir DIR] [--staging-dir DIR]
-        Evaluate all 15 gate checks from the v2 run outputs in
+        Evaluate all 16 gate checks from the v2 run outputs in
         runs/<date>/ and the staged app-format files in
         runs/<date>/app-format/ (the live editions/ tree is NOT an
         input at check time). Writes runs/<date>/review-v2-<date>.json
         and prints the tally + per-check results.
-        Exit 0 ONLY if all 15 pass; exit 1 otherwise.
+        Exit 0 ONLY if all 16 pass; exit 1 otherwise.
         Check 8 (longest-correct) is ALWAYS pass=null (UNRESOLVED)
         until Rudro decides the counting definition -- the script
         computes all four counts and reports them, but picks none.
@@ -26,7 +27,7 @@ approval file exists.
               approved:true (same shape as v1: approved, reviewer,
               notes);
           (b) runs/<date>/review-v2-<date>.json exists with tally
-              15/15 pass.
+              16/16 pass.
         There is NO code path that publishes without the approval
         file: no auto-publish, no --force, no fallback.
 
@@ -35,7 +36,7 @@ approval file exists.
         fixed staged files (2026-11-23: the first publish of
         Edition 17 carried JSON-LD junk in the vocab layer; the fix
         is a re-publish, not a new edition). Same guards as
-        --publish (approval file + 15/15 review) PLUS: refuses
+        --publish (approval file + 16/16 review) PLUS: refuses
         unless the date is already published (index entry AND
         editions/data-<date>.json both exist). The index entry is
         updated IN PLACE (no duplicate entry, count NOT incremented),
@@ -252,6 +253,7 @@ CHECK_TITLES = {
     13: "editorial slot recorded (filled score >= 2, or empty with non-empty empty_reason)",
     14: "analytical <= 2, all from score-3 items; SRS count recorded",
     15: "tools/validate_editions.py clean on the converted edition + renovated standard (exactly 2 EN + 2 BN exam_qa per story, BN english_fallback_allowed False) + image_url on every story ('' or a valid http(s) URL, never a local path/file/data: URI) + learning-module-v2 shape when the edition declares renovation_format 'learning-module-v2' (11 keys/story in order, 4 MCQs/story with answers + explanations tracing to the story, no empty-string GK without the marker)",
+    16: "CONTENT gate (Phase 3): runs/<date>/content-gate-<date>.json exists and passed — every number/date in every page story and every MCQ checked against the quoted source lines, no forecast stated as fact (Edition 20 GDP regression). A missing file FAILS.",
 }
 
 
@@ -273,7 +275,13 @@ def _norm_date(d):
     return "not stated" if d == "উল্লেখ নেই" else d
 
 
-def check_gate(date_str, run_dir, staging_dir):
+def check_gate(date_str, run_dir, staging_dir, editions_dir=None,
+               app_editions_dir=None):
+    # Phase 2: editions dirs are injectable so the gate can run against
+    # scratch copies (proof / replay) instead of the live editions dirs.
+    editions_dir = Path(editions_dir) if editions_dir else EDITIONS_DIR
+    app_editions_dir = (Path(app_editions_dir) if app_editions_dir
+                        else APP_EDITIONS_DIR)
     """Evaluate all 15 checks. Returns (checks, context) where checks
     is a list of {"n", "check", "detail", "pass"} in CONTRACTS order
     and context carries objects --publish needs (data, bn, coverage,
@@ -330,9 +338,22 @@ def check_gate(date_str, run_dir, staging_dir):
         stats = edition.get("stats", {}) or {}
         collected = stats.get("collected")
         clusters = stats.get("clusters")
-        ok = edition.get("engine") == "v2" and isinstance(collected, int) and collected >= 10
-        put(1, ok, f"edition-{date_str}.json, engine {edition.get('engine')}, "
-                   f"collected {collected}, clusters {clusters}")
+        # Phase 2 rule change (see PHASE2-NOTES.md): the gate accepts
+        # the explicit fallback engine "nirjas-fallback" as well as
+        # "v2" -- but only when the edition records its fallback
+        # reason (edition["fallback"]["reason"]). A fallback with no
+        # recorded reason fails check 1: a fallback must be visible,
+        # never silent. All other 14 checks are unchanged.
+        engine = edition.get("engine")
+        fb = edition.get("fallback") or {}
+        fb_ok = (engine != "nirjas-fallback"
+                 or bool((fb.get("reason") or "").strip()))
+        ok = engine in ("v2", "nirjas-fallback") and fb_ok \
+            and isinstance(collected, int) and collected >= 10
+        put(1, ok, f"edition-{date_str}.json, engine {engine}, "
+                   f"collected {collected}, clusters {clusters}"
+                   + (f"; FALLBACK via {fb.get('path')}: {fb.get('reason')}"
+                      if engine == "nirjas-fallback" else ""))
 
     # --- 2. Page completeness -------------------------------------------
     if page is None:
@@ -729,7 +750,39 @@ def check_gate(date_str, run_dir, staging_dir):
         put(14, ok, detail if ok else detail + "; " + "; ".join(problems))
 
     # --- 15. Edition validator (scratch copy) ----------------------------------------------
-    put(15, *check_15_validator(date_str, staging_dir))
+    put(15, *check_15_validator(date_str, staging_dir, editions_dir,
+                                app_editions_dir))
+
+    # --- 16. Content gate (Phase 3) --------------------------------------
+    # The form checks above never look at the story content (Edition 7
+    # lesson; Edition 20's GDP forecast-as-fact passed them). The
+    # content gate (content_gate.py, run at the end of run_v2.py) reads
+    # items-<date>.json + questions-<date>.json and checks every
+    # number/date/claim and every MCQ against the quoted source lines.
+    # A missing content-gate file FAILS, like the missing Step 5
+    # evidence file in check 3.
+    _cg_path = run_dir / ("content-gate-%s.json" % date_str)
+    try:
+        _cg = load_json(_cg_path)
+        _cg_fails = _cg.get("failures") or []
+        if _cg.get("passed") is True and not _cg_fails:
+            put(16, True,
+                "content gate passed: %d page items + %d MCQs checked, "
+                "0 failures (numbers/dates/MCQs against quoted sources; "
+                "no forecast stated as fact)"
+                % (_cg.get("items_checked", 0), _cg.get("mcqs_checked", 0)))
+        else:
+            _detail = "; ".join(
+                "[%s] %s: %s" % (f.get("item_id", ""), f.get("check", ""),
+                                 f.get("detail", "")[:160])
+                for f in _cg_fails[:3])
+            put(16, False,
+                "content gate FAILED: %d failure(s) — %s"
+                % (len(_cg_fails), _detail))
+    except Exception as exc:  # noqa: BLE001 - missing/unreadable fails
+        put(16, False,
+            "content-gate file missing/unreadable (%s) — run run_v2.py "
+            "(it writes content-gate-<date>.json) and re-check" % exc)
 
     checks = [results[n] for n in sorted(results)]
     context = {"data": data, "bn": bn, "edition": edition,
@@ -872,7 +925,11 @@ def check_learning_module_v2(date_str, staging_dir):
                   "vocabulary words")
 
 
-def check_15_validator(date_str, staging_dir):
+def check_15_validator(date_str, staging_dir, editions_dir=None,
+                       app_editions_dir=None):
+    editions_dir = Path(editions_dir) if editions_dir else EDITIONS_DIR
+    app_editions_dir = (Path(app_editions_dir) if app_editions_dir
+                        else APP_EDITIONS_DIR)
     """Run tools/validate_editions.py on the converted edition in a
     scratch copy of the repo tree (live editions/ is never touched):
     copy editions/ + app/assets/editions/ + the validator + its
@@ -902,6 +959,27 @@ def check_15_validator(date_str, staging_dir):
     lm_ok, lm_detail = check_learning_module_v2(date_str, staging_dir)
     if not lm_ok:
         return False, lm_detail
+    # Phase 4 — versioned engine-app contract (CONTRACT.md): the
+    # staged edition must honour the contract version the app
+    # reads. A breaking field is named in the failure, so a shape
+    # change is visible before it ships, never silently.
+    try:
+        sys.path.insert(0, str(HERE))
+        import contract as _contract
+        _c_data = load_json(data_path)
+        _c_bn = load_json(bn_path)
+        _c_problems = _contract.validate_contract(_c_data, _c_bn)
+    except Exception as exc:  # noqa: BLE001 - a validator problem
+        # fails the check, like an unreadable staged file.
+        return False, f"contract validation could not run: {exc}"
+    if _c_problems:
+        return False, ("contract FAILED (version %d): "
+                       % _contract.CONTRACT_VERSION
+                       + "; ".join(_c_problems[:6])
+                       + (f" (+{len(_c_problems) - 6} more)"
+                          if len(_c_problems) > 6 else ""))
+    contract_detail = ("contract OK: version %d"
+                       % _contract.CONTRACT_VERSION)
     validator = TOOLS_DIR / "validate_editions.py"
     allowlist = TOOLS_DIR / "validate_editions_allowlist.json"
     if not validator.exists() or not allowlist.exists():
@@ -909,8 +987,8 @@ def check_15_validator(date_str, staging_dir):
     try:
         with tempfile.TemporaryDirectory(prefix="v2-gate-") as tmp:
             tmp = Path(tmp)
-            for src, dst in ((EDITIONS_DIR, tmp / "editions"),
-                             (APP_EDITIONS_DIR, tmp / "app" / "assets" / "editions")):
+            for src, dst in ((editions_dir, tmp / "editions"),
+                             (app_editions_dir, tmp / "app" / "assets" / "editions")):
                 if src.exists():
                     shutil.copytree(src, dst)
                 else:
@@ -933,7 +1011,7 @@ def check_15_validator(date_str, staging_dir):
                               and "longest-correct" in ln)
                 return True, (f"exit 0, ALL EDITIONS PASS on scratch copy "
                               f"incl. staged {date_str}; {renov_detail}; "
-                              f"{lm_detail}"
+                              f"{lm_detail}; {contract_detail}"
                               + (f"; {n_flags} longest-correct flags, all "
                                  "pre-existing live editions" if n_flags else ""))
             return False, (f"validator exit {proc.returncode} on scratch "
@@ -946,7 +1024,7 @@ def gate_tally(checks):
     passed = sum(1 for c in checks if c["pass"] is True)
     failed = [c["n"] for c in checks if c["pass"] is False]
     unresolved = [c["n"] for c in checks if c["pass"] is None]
-    tally = f"{passed}/15 pass"
+    tally = f"{passed}/{len(checks)} pass"
     if failed:
         tally += f", {len(failed)} fail (check {', '.join(str(n) for n in failed)})"
     if unresolved:
@@ -954,14 +1032,19 @@ def gate_tally(checks):
     return passed, failed, unresolved, tally
 
 
-def run_check(date_str, run_dir, staging_dir):
-    checks, _ctx = check_gate(date_str, run_dir, staging_dir)
+def run_check(date_str, run_dir, staging_dir, editions_dir=None,
+              app_editions_dir=None):
+    checks, _ctx = check_gate(date_str, run_dir, staging_dir, editions_dir,
+                              app_editions_dir)
     passed, failed, unresolved, tally = gate_tally(checks)
-    if passed == 15:
-        verdict = ("READY to publish under the v2 gate (15/15). All v2 "
+    if passed == len(checks):
+        verdict = ("READY to publish under the v2 gate (%d/%d). All v2 "
                    "editions from Edition 11 onward may auto-publish "
                    "under Rudro's rule 2026-11-15 "
-                   "(reviewer 'auto-15/15').")
+                   "(reviewer 'auto-15/15' — the historical name of the "
+                   "grant; the gate is now 16 checks after the Phase 3 "
+                   "content check was added)."
+                   % (passed, len(checks)))
     else:
         verdict = ("NOT READY to publish under the v2 gate as written. "
                    + (f"Failing: check {', '.join(str(n) for n in failed)}. " if failed else "")
@@ -972,8 +1055,9 @@ def run_check(date_str, run_dir, staging_dir):
     review = {
         "date": date_str,
         "edition": "dry run -- staging only, NOT published, NOT approved",
-        "engine": "v2",
-        "gate": "v2 publish gate, CONTRACTS.md / RULES.md (15 checks, all must pass)",
+        "engine": (_ctx.get("edition") or {}).get("engine", "v2"),
+        "fallback": (_ctx.get("edition") or {}).get("fallback"),
+        "gate": "v2 publish gate, CONTRACTS.md / RULES.md (16 checks, all must pass)",
         "status": "draft",
         "checks": checks,
         "tally": tally,
@@ -1025,7 +1109,7 @@ def _v2_run_counter(live_index, republish=False):
         new_count = (live_index.get("correct_consecutive_editions") or 0) + 1
     rule = (
         "A v2 edition counts as correct only if published after "
-        "passing the full 15-check v2 gate (CONTRACTS.md). The v1 "
+        "passing the full 16-check v2 gate (CONTRACTS.md). The v1 "
         "run closed at 7/7 (Editions 9-15 Nov 2026, 17/17); the "
         "count reset to 0 at the first v2 edition (Edition 11, "
         "17 Nov 2026, Rudro's rule 2026-11-15), so the v2 run is "
@@ -1059,16 +1143,16 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
     review_path = run_dir / f"review-v2-{date_str}.json"
     if not review_path.exists():
         return _refuse(f"no {review_path.name} -- run --check first and pass "
-                       "15/15. Nothing written.")
+                       "16/16. Nothing written.")
     try:
         review = load_json(review_path)
     except Exception as exc:  # noqa: BLE001
         return _refuse(f"{review_path.name} unreadable ({exc}). Nothing written.")
     review_checks = review.get("checks", []) or []
     n_pass = sum(1 for c in review_checks if c.get("pass") is True)
-    if len(review_checks) != 15 or n_pass != 15:
-        return _refuse(f"gate review is {n_pass}/15 pass "
-                       f"({review.get('tally', 'no tally')}) -- need 15/15. "
+    if len(review_checks) != 16 or n_pass != 16:
+        return _refuse(f"gate review is {n_pass}/{len(review_checks)} pass "
+                       f"({review.get('tally', 'no tally')}) -- need 16/16. "
                        "Nothing written.")
     data_path = staging_dir / f"data-{date_str}.json"
     bn_path = staging_dir / f"bn-{date_str}.json"
@@ -1129,12 +1213,17 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
     data["approval_notes"] = notes
     data["edition_day"] = day.strftime("%A")
     save_json(editions_dir / f"data-{date_str}.json", data)
+    # BN canonical home is editions/ (single home, 2026-11-30 unification):
+    # the Bengali overlay is written here next to the EN canonical, and
+    # the app bundle gets a copy -- previously bn went ONLY to the bundle,
+    # which is how the feed repo and the bundle drifted apart.
+    save_json(editions_dir / f"bn-{date_str}.json", bn)
     # The app reads its asset copy; the validator requires it to be
     # byte-identical to the canonical edition.
     save_json(app_editions_dir / f"data-{date_str}.json", data)
     save_json(app_editions_dir / f"bn-{date_str}.json", bn)
     log(f"copied data-{date_str}.json -> editions/ and app/assets/editions/; "
-        f"bn-{date_str}.json -> app/assets/editions/")
+        f"bn-{date_str}.json -> editions/ and app/assets/editions/")
 
     # xlsx/pdf exports, if the staging dir has them.
     exports = []
@@ -1184,20 +1273,20 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
     staged_entry["sources"] = len(src_urls)
     if is_first_v2:
         staged_entry["review"] = (
-            f"v2 gate 15/15 passed; published after approval by "
+            f"v2 gate 16/16 passed; published after approval by "
             f"{reviewer}. {counts.get('stories')} stories, {counts.get('words')} "
             f"words, {counts.get('phrases')} phrases, {counts.get('mcqs')} MCQs. "
             f"First v2 edition (v2 Day 1). Tracker reset to 0 at this "
             f"edition; correct-consecutive now 1.")
     else:
         staged_entry["review"] = (
-            f"v2 gate 15/15 passed; published after approval by "
+            f"v2 gate 16/16 passed; published after approval by "
             f"{reviewer}. {counts.get('stories')} stories, {counts.get('words')} "
             f"words, {counts.get('phrases')} phrases, {counts.get('mcqs')} MCQs. "
             f"Correct v2 edition {new_count} in a row (v2 run {new_count}/7).")
     if republish:
         staged_entry["review"] += (
-            " Re-published after the vocab-layer fix (same gate 15/15); "
+            " Re-published after the vocab-layer fix (same gate 16/16); "
             "count unchanged.")
     for idx_path in (live_index_path, app_index_path):
         idx = load_json(idx_path)
@@ -1229,18 +1318,24 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
     else:
         n_table = sum(1 for ln in tracker_md.read_text(encoding="utf-8").splitlines()
                       if re.match(r"^\| \d+ \|", ln))
+        # Phase 2: a fallback publish is recorded as one, with its
+        # reason, in the tracker row -- never as a plain v2 edition.
+        fb = (edition or {}).get("fallback") or {}
+        fb_note = (f" FALLBACK via {fb.get('path')}: {fb.get('reason')}"
+                   if (edition or {}).get("engine") == "nirjas-fallback"
+                   else "")
         row = (f"| {n_table + 1} | {date_str} | {stats.get('collected', '')} | "
                f"{stats.get('collected', '')} | {decisions.get('keep', '')} | "
                f"{decisions.get('maybe', '')} | {counts.get('stories', '')}/"
                f"{counts.get('stories', '')} | {counts.get('words', '')}/"
                f"{counts.get('words', '')} | {counts.get('phrases', '')}/"
                f"{counts.get('phrases', '')} | {counts.get('mcqs', '')}/"
-               f"{counts.get('mcqs', '')} | 15/15 | **Published** | v2 edition "
-               f"(engine v2). Gate 15/15, approved by {reviewer}. "
+               f"{counts.get('mcqs', '')} | 16/16 | **Published** | v2 edition "
+               f"(engine {(edition or {}).get('engine', 'v2')}). Gate 16/16, approved by {reviewer}. "
                f"Events = collected (v2 has no separate event step); Kept = "
                f"Step 3 keep, Borderline = Step 3 maybe. Correct v2 edition "
                f"{new_count}/7"
-               f"{' (first v2 edition; tracker reset to 0 at this edition)' if is_first_v2 else ''}. |")
+               f"{' (first v2 edition; tracker reset to 0 at this edition)' if is_first_v2 else ''}.{fb_note} |")
         lines = tracker_md.read_text(encoding="utf-8").splitlines()
         anchor = next((i for i, ln in enumerate(lines)
                        if ln.startswith("**Correct consecutive editions so far:")),
@@ -1269,7 +1364,8 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
     # Tracker record for a future v2-aware tracker path.
     tracker_record = {
         "date": date_str,
-        "engine": "v2",
+        "engine": (edition or {}).get("engine", "v2"),
+        "fallback": (edition or {}).get("fallback"),
         "collected": stats.get("collected"),
         "keep": decisions.get("keep"),
         "maybe": decisions.get("maybe"),
@@ -1281,7 +1377,7 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
         "review_passed": 15,
         "review_total": 15,
         "status": "published",
-        "gate": "15/15 pass",
+        "gate": "16/16 pass",
     }
     save_json(run_dir / f"tracker-record-{date_str}.json", tracker_record)
     log(f"wrote {run_dir / f'tracker-record-{date_str}.json'}")
@@ -1289,8 +1385,8 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
         "tracker.db were not touched")
 
     print(f"[publish-v2] {'RE-PUBLISHED' if republish else 'PUBLISHED'} "
-          f"{date_str} (v2) -> editions/data-{date_str}.json")
-    print(f"[publish-v2] gate 15/15, approved by {reviewer}; "
+          f"{date_str} ({(edition or {}).get('engine', 'v2')}) -> editions/data-{date_str}.json")
+    print(f"[publish-v2] gate 16/16, approved by {reviewer}; "
           f"v2 correct-consecutive count set to {new_count} / 7 "
           f"({'re-publish, count unchanged' if republish else 'first v2 edition' if is_first_v2 else 'v2 run +1'})")
     if not exports:
@@ -1303,8 +1399,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description="v2 publish gate + publish (Nirjas engine v2).")
     ap.add_argument("--date", required=True, help="edition date YYYY-MM-DD")
-    ap.add_argument("--check", action="store_true", help="run the 15-check gate")
-    ap.add_argument("--publish", action="store_true", help="publish after approval + 15/15 gate")
+    ap.add_argument("--check", action="store_true", help="run the 16-check gate")
+    ap.add_argument("--publish", action="store_true", help="publish after approval + 16/16 gate")
     ap.add_argument("--republish", action="store_true",
                     help="with --publish: replace an already-published "
                          "edition for this date (index entry updated in "
@@ -1331,7 +1427,10 @@ def main(argv=None):
     if args.republish and not args.publish:
         ap.error("--republish needs --publish")
     if args.check:
-        return run_check(args.date, run_dir, staging)
+        editions = Path(args.editions_dir) if args.editions_dir else None
+        app_ed = (Path(args.app_editions_dir) if args.app_editions_dir
+                  else None)
+        return run_check(args.date, run_dir, staging, editions, app_ed)
     if args.publish:
         editions = Path(args.editions_dir) if args.editions_dir else EDITIONS_DIR
         app_ed = Path(args.app_editions_dir) if args.app_editions_dir else APP_EDITIONS_DIR
