@@ -40,6 +40,11 @@ jobs:
       - name: Run publisher rights registry tests
         working-directory: engine-v2
         run: python tests/test_rights_registry.py
+      - name: Test Bangladesh News discovery and evidence-bound releases
+        working-directory: engine-v2
+        run: |
+          python tests/test_bangladesh_news.py
+          python tests/test_study_release.py
       - name: Run SQLite rights registry sync tests
         working-directory: engine-v2
         run: python tests/test_rights_sync.py

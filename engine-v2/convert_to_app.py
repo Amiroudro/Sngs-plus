@@ -1005,6 +1005,7 @@ def build_story_fields(item, article, day_iso, items_by_id):
     validate_one_liner(en_story["one_liner"], "en", item.get("id") or "?",
                        allow_bn=en_is_bn)
     validate_one_liner(bn_story["one_liner"], "bn", item.get("id") or "?")
+    bn_story["translation_status"] = "needs_review"
     return en_story, bn_story, notes
 
 
@@ -1133,6 +1134,7 @@ def build_editorial_story(ed_item, day_iso, ca_id):
     validate_one_liner(en_story["one_liner"], "en", ca_id,
                        allow_bn=ed_en_is_bn)
     validate_one_liner(bn_story["one_liner"], "bn", ca_id)
+    bn_story["translation_status"] = "needs_review"
     return en_story, bn_story, notes
 
 
