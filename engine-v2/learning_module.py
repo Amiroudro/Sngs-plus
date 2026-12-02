@@ -906,6 +906,8 @@ def _build_mcq_practice(en_story, item, ctx):
         _q = clean(cand.get("question", ""))
         if _NEG_STEM_RE.search(_q) or _NEG_STEM_BN_RE.search(_q):
             return False
+        if not _traces_to_story(cand["options"][cand["correct"]], en_story):
+            return False
         if norm(cand["options"][cand["correct"]]) in used_values:
             return False
         if norm(cand["question"]) in seen_questions:
