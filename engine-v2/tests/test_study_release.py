@@ -6,17 +6,35 @@ from subprocess import CompletedProcess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from content_gate import check_edition
 from edition_quality import apply_bangla_review, edition_problems
 from publish_v2 import archive_validator_failures, package_files, package_fingerprint, run_publish
-from run_v2 import shortlist_clusters
+from run_v2 import run_from_articles, shortlist_clusters
 from study_context import attach_study_context
 from concept_chains import POLICY_RATE_ARTICLE
 
 
 class StudyReleaseTests(unittest.TestCase):
+    def test_review_limit_stops_when_briefing_fills_or_reaches_eighty(self):
+        def batch(*args):
+            limit = args[-2]
+            return {"page_items": 12 if limit == 70 else 8,
+                    "clusters": limit, "clusters_discovered": 100}
+
+        with patch("run_v2._run_article_batch", side_effect=batch) as run:
+            self.assertEqual(run_from_articles("2026-12-02", [], [], ".")["page_items"], 12)
+        self.assertEqual([call.args[-2] for call in run.call_args_list], [50, 60, 70])
+
+        def short_batch(*args):
+            return {"page_items": 8, "clusters": args[-2], "clusters_discovered": 100}
+
+        with patch("run_v2._run_article_batch", side_effect=short_batch) as run:
+            run_from_articles("2026-12-02", [], [], ".")
+        self.assertEqual([call.args[-2] for call in run.call_args_list], [50, 60, 70, 80])
+
     def test_archive_waives_only_matching_historical_failures(self):
         def validator(*messages, stderr=""):
             stdout = "\n".join([*(f"  FAIL {message}" for message in messages),
