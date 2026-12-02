@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from subprocess import CompletedProcess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,13 +10,29 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from content_gate import check_edition
 from edition_quality import apply_bangla_review, edition_problems
-from publish_v2 import package_files, package_fingerprint, run_publish
+from publish_v2 import archive_validator_failures, package_files, package_fingerprint, run_publish
 from run_v2 import shortlist_clusters
 from study_context import attach_study_context
 from concept_chains import POLICY_RATE_ARTICLE
 
 
 class StudyReleaseTests(unittest.TestCase):
+    def test_archive_waives_only_matching_historical_failures(self):
+        def validator(*messages, stderr=""):
+            stdout = "\n".join([*(f"  FAIL {message}" for message in messages),
+                                f"FAILED: {len(messages)} check(s)"])
+            return CompletedProcess([], 1, stdout, stderr)
+
+        old = "2026-11-17 BN CA05: detail present"
+        current = "2026-12-02 BN CA05: detail present"
+        baseline = validator(old, current, "index.json canonical == asset")
+        self.assertEqual(archive_validator_failures(baseline, validator(old), "2026-12-02"), (1, []))
+        self.assertEqual(archive_validator_failures(
+            baseline, validator(old, current, "index.json canonical == asset"), "2026-12-02"),
+            (1, [current, "index.json canonical == asset"]))
+        self.assertEqual(archive_validator_failures(
+            baseline, validator(old, stderr="Traceback"), "2026-12-02"), (0, []))
+
     def test_review_budget_reserves_specialist_slots_and_reuses_spares(self):
         articles = {
             str(i): {"id": str(i), "title": "Bangladesh Bank sets policy rate",
