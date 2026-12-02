@@ -35,6 +35,7 @@ from step3_decide import decide_batch, score_editorial
 from step1_collect import (fetch_bodies_for_kept, fetch_bodies_for_mains,
                            pick_main, pick_main_with_bodies,
                            resolve_slug_titles)
+import rights_registry
 import common  # noqa: E402  (parse_pubdate for editorial tie-breaks)
 from step4_facts import extract_facts, render_facts_en
 from step5_check import check as step5_check
@@ -223,6 +224,9 @@ def run_from_articles(date, articles, clusters, outdir, stats=None,
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     stats = dict(stats or {})
+    # Permission is re-evaluated for imported or cached batches.
+    articles, denied = rights_registry.filter_metadata_items(articles)
+    stats["rights_blocked"] = denied
     stats["collected"] = len(articles)
 
     # ---- Editorial split (Decision 2) --------------------------------

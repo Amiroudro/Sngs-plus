@@ -132,6 +132,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+import rights_registry  # noqa: E402
 
 VERSION = "2.3.0"
 BASE = Path(__file__).resolve().parent
@@ -507,10 +508,20 @@ def _fetch_route(url, name, report, method, state):
     """Fetch one route, respecting robots.txt. Returns the raw text
     or None. Every outcome (ok / robots-blocked / fetch failed) is
     recorded in `report` and, on success, in the persisted state."""
-    if not common.robots_allowed(url):
-        report[name] = {"method": method,
-                        "status": "blocked by robots.txt",
-                        "items": 0, "fresh": False, "latest_item": None,
+    if method in {"bing-rss", "bing-rss-editorial", "google-news-rss"}:
+        allowed = rights_registry.discovery_host_allowed(url)
+        reason = "discovery route is not approved"
+    else:
+        allowed, reason = rights_registry.metadata_decision(url)
+        if allowed and method == "section":
+            allowed, reason = rights_registry.page_metadata_decision(url)
+    if not allowed:
+        reason = f"blocked by rights registry: {reason}"
+    elif not common.robots_allowed(url):
+        allowed, reason = False, "blocked by robots.txt or unavailable policy"
+    if not allowed:
+        report[name] = {"method": method, "status": reason, "items": 0,
+                        "fresh": False, "latest_item": None,
                         "last_success": state.get(name, {}).get("last_success")}
         return None
     try:
@@ -867,6 +878,11 @@ def _fetch_one_body(a, timeout=25, attempts=2):
         a["body_text"] = ""
         a["body_error"] = "no direct URL"
         return False
+    allowed, reason = rights_registry.body_decision(a["url"])
+    if not allowed:
+        a["body_text"] = ""
+        a["body_error"] = f"rights registry: {reason}"
+        return False
     if not common.robots_allowed(a["url"]):
         a["body_text"] = ""
         a["body_error"] = "robots.txt disallows"
@@ -900,7 +916,8 @@ def fetch_bodies_for_kept(articles):
         if not _is_direct(a.get("url") or ""):
             _fetch_one_body(a)
             continue
-        if not common.robots_allowed(a["url"]):
+        if (not rights_registry.body_decision(a["url"])[0]
+                or not common.robots_allowed(a["url"])):
             _fetch_one_body(a)
             continue
         tried += 1
@@ -941,6 +958,11 @@ def fetch_bodies_for_mains(articles, workers=BODY_FETCH_WORKERS,
     only bites on cache-loaded articles."""
     from concurrent.futures import ThreadPoolExecutor
 
+    for article in articles:
+        allowed, reason = rights_registry.body_decision(article.get("url", ""))
+        if not allowed:
+            article["body_text"] = ""
+            article["body_error"] = f"rights registry: {reason}"
     tried = [a for a in articles
              if not (a.get("body_text") or "").strip()
              and not (a.get("body_error") or "").strip()]
@@ -1180,13 +1202,14 @@ def _resolve_one_page(article):
     url = article.get("url") or ""
     if not url or not _is_direct(url):
         return "", ""
+    if not rights_registry.page_metadata_decision(url)[0]:
+        return "", ""
     if not common.robots_allowed(url):
         return "", ""
     for _attempt in range(2):
         try:
             html_text = common.fetch_text(url, timeout=20)
-            return (extract_page_title(html_text),
-                    extract_page_image(html_text, url))
+            return extract_page_title(html_text), ""
         except Exception:
             continue
     return "", ""
@@ -1352,7 +1375,8 @@ def collect(day, bodies=False, keep_ids=None):
         report[f"DROPPED: {name}"] = {"method": "dropped", "status": why,
                                       "items": 0, "fresh": False,
                                       "latest_item": None, "last_success": None}
-    uniq = dedupe_by_url(all_items)
+    permitted, rights_blocked = rights_registry.filter_metadata_items(all_items)
+    uniq = dedupe_by_url(permitted)
     cutoff = (datetime.fromisoformat(day) - timedelta(days=2)).replace(
         tzinfo=timezone.utc)
     kept, dropped_stale = [], 0
@@ -1406,6 +1430,7 @@ def collect(day, bodies=False, keep_ids=None):
             "paste_file_found": paste_found,
             "paste_count": len(paste_articles),
             "raw_items": len(all_items), "unique_items": len(uniq),
+            "rights_blocked": rights_blocked,
             "body_ok": body_ok, "body_tried": body_tried,
             "title_resolved": title_resolved,
             "title_failed": title_failed,
@@ -1523,7 +1548,7 @@ def main():
           f"{meta.get('title_failed', 0)} kept slug "
           f"({meta.get('title_seconds', 0)}s)")
     if meta["robots_fetch_failures"]:
-        print(f"[step1] robots.txt fetch failures (fail-open, allowed): "
+        print(f"[step1] robots.txt fetch failures (unavailable policies, denied): "
               f"{meta['robots_fetch_failures']}")
     if args.bodies and keep_ids:
         print(f"[step1] bodies fetched: {meta['body_ok']}/{meta['body_tried']} kept URLs")

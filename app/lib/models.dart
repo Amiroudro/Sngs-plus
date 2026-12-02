@@ -1045,6 +1045,8 @@ class Story {
   final String? detail;
   final LearningModule? learningModule;
   final Map<String, dynamic>? conceptChain;
+  final List<Map<String, dynamic>> timeline;
+  final Map<String, dynamic>? knowledgeMap;
   final String? imageUrl;
 
   /// Bengali overlay, if one was bundled for this edition.
@@ -1073,6 +1075,8 @@ class Story {
     this.detail,
     this.learningModule,
     this.conceptChain,
+    this.timeline = const [],
+    this.knowledgeMap,
     this.imageUrl,
   });
 
@@ -1109,6 +1113,12 @@ class Story {
       keywords: parseStringList(json['keywords']) ?? const [],
       detail: asStr(json['detail']),
       imageUrl: asStr(json['image_url']),
+      timeline: json['timeline'] is List
+          ? (json['timeline'] as List).whereType<Map<String, dynamic>>().toList()
+          : const [],
+      knowledgeMap: json['knowledge_map'] is Map<String, dynamic>
+          ? json['knowledge_map'] as Map<String, dynamic>
+          : null,
       conceptChain: json['concept_chain'] is Map<String, dynamic>
           ? json['concept_chain'] as Map<String, dynamic>
           : null,
@@ -1569,9 +1579,15 @@ class EditionIndexEntry {
   });
 
   factory EditionIndexEntry.fromJson(Map<String, dynamic> json) {
+    final date = asStr(json['edition_date']) ?? '';
+    final file = asStr(json['file']);
     return EditionIndexEntry(
-      date: asStr(json['edition_date']) ?? '',
-      file: asStr(json['file']) ?? '',
+      date: date,
+      file: file != null && file.isNotEmpty
+          ? file
+          : (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)
+                ? 'data-$date.json'
+                : ''),
       status: asStr(json['status']),
       review: asStr(json['review']),
       coverage: asStr(json['coverage']),

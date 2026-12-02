@@ -41,11 +41,18 @@ _TRACKING_PARAMS = {
 
 # robots.txt cache: host -> list of (allowed: bool, pattern: str) rules
 # for the applicable user-agent group, or None if the fetch failed
-# (fail-open: a failed robots fetch must not block a source).
+
 _ROBOTS_CACHE = {}
 # hosts whose robots.txt fetch failed, with the error, so a run can
-# report that the allow decision was fail-open rather than verified.
+# distinguish an unavailable policy from an explicit disallow.
 ROBOTS_FETCH_FAILURES = {}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Require callers to configure the final URL as a separate route."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def fetch(url, timeout=25):
@@ -58,7 +65,7 @@ def fetch(url, timeout=25):
     import http.client
     req = urllib.request.Request(url, headers=UA)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
             return r.read()
     except http.client.IncompleteRead as e:
         if e.partial:
@@ -285,19 +292,19 @@ def _pattern_to_regex(pattern):
     return re.compile("^" + "".join(out) + ("$" if anchored else ""))
 
 
-def _robots_rules_for_host(host):
+def _robots_rules_for_origin(origin):
     """Fetch + parse host's robots.txt; return the rule list for the
     most specific applicable user-agent group, or None on fetch
-    failure (fail-open, recorded in ROBOTS_FETCH_FAILURES). Cached
+    failure (recorded in ROBOTS_FETCH_FAILURES). Cached
     per host for the life of the process (one run)."""
-    if host in _ROBOTS_CACHE:
-        return _ROBOTS_CACHE[host]
-    url = "https://" + host + "/robots.txt"
+    if origin in _ROBOTS_CACHE:
+        return _ROBOTS_CACHE[origin]
+    url = origin + "/robots.txt"
     try:
         text = fetch_text(url, timeout=10)
     except Exception as e:
-        ROBOTS_FETCH_FAILURES[host] = str(e)
-        _ROBOTS_CACHE[host] = None
+        ROBOTS_FETCH_FAILURES[urllib.parse.urlparse(origin).netloc] = str(e)
+        _ROBOTS_CACHE[origin] = None
         return None
     # Parse into groups: [(agent_token, [(allowed, pattern), ...]), ...]
     groups, current = [], None
@@ -332,27 +339,31 @@ def _robots_rules_for_host(host):
             best, best_len = rules, len(token)
     if best is None:
         best = []
-    _ROBOTS_CACHE[host] = best
+    _ROBOTS_CACHE[origin] = best
     return best
 
 
 def robots_allowed(url):
     """True if the host's robots.txt allows fetching this URL for our
     crawler. Longest matching rule wins; on a tie Allow wins; no
-    matching rule means allowed. On robots.txt fetch failure, allow
-    (fail-open) and record the failure in ROBOTS_FETCH_FAILURES.
+    matching rule means allowed. A robots.txt fetch failure denies
+    collection and is recorded in ROBOTS_FETCH_FAILURES.
     Always returns a bool."""
     try:
-        host = urllib.parse.urlparse(url).netloc.lower()
-    except Exception:
-        return True
-    if not host:
-        return True
-    host = host[4:] if host.startswith("www.") else host
-    rules = _robots_rules_for_host(host)
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        if parsed.username or parsed.password:
+            return False
+        origin = f"{parsed.scheme}://{parsed.netloc.lower()}"
+    except ValueError:
+        return False
+    rules = _robots_rules_for_origin(origin)
     if rules is None:
-        return True  # fail-open, failure recorded
-    path = urllib.parse.urlparse(url).path or "/"
+        return False
+    path = parsed.path or "/"
+    if parsed.query:
+        path += "?" + parsed.query
     best_len, best_allow = -1, True
     for allowed, pattern in rules:
         if _pattern_to_regex(pattern).match(path):
@@ -364,7 +375,7 @@ def robots_allowed(url):
 
 def robots_fetch_failures():
     """Copy of {host: error} for robots.txt fetches that failed
-    (those hosts were treated as allowed, fail-open)."""
+    (those hosts were denied)."""
     return dict(ROBOTS_FETCH_FAILURES)
 
 

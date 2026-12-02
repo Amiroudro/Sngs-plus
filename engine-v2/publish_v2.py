@@ -58,6 +58,7 @@ row in the v2 tracker (engine-v2/runs/tracker.md) — never in the
 v1 tracker.
 """
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -753,6 +754,9 @@ def check_gate(date_str, run_dir, staging_dir, editions_dir=None,
     put(15, *check_15_validator(date_str, staging_dir, editions_dir,
                                 app_editions_dir))
 
+    from edition_quality import edition_problems
+    final_problems = edition_problems(data, bn)
+
     # --- 16. Content gate (Phase 3) --------------------------------------
     # The form checks above never look at the story content (Edition 7
     # lesson; Edition 20's GDP forecast-as-fact passed them). The
@@ -765,7 +769,12 @@ def check_gate(date_str, run_dir, staging_dir, editions_dir=None,
     try:
         _cg = load_json(_cg_path)
         _cg_fails = _cg.get("failures") or []
-        if _cg.get("passed") is True and not _cg_fails:
+        if final_problems:
+            put(16, False, "final edition: " + "; ".join(final_problems[:8]))
+        elif (_cg.get("date") == date_str and _cg.get("passed") is True
+                and not _cg_fails and type(_cg.get("items_checked")) is int
+                and _cg["items_checked"] == len(page_ids) and len(page_ids) > 0
+                and type(_cg.get("mcqs_checked")) is int and _cg["mcqs_checked"] > 0):
             put(16, True,
                 "content gate passed: %d page items + %d MCQs checked, "
                 "0 failures (numbers/dates/MCQs against quoted sources; "
@@ -777,7 +786,7 @@ def check_gate(date_str, run_dir, staging_dir, editions_dir=None,
                                  f.get("detail", "")[:160])
                 for f in _cg_fails[:3])
             put(16, False,
-                "content gate FAILED: %d failure(s) — %s"
+                "content evidence missing, incomplete, or failed: %d reported failure(s) — %s"
                 % (len(_cg_fails), _detail))
     except Exception as exc:  # noqa: BLE001 - missing/unreadable fails
         put(16, False,
@@ -1032,10 +1041,25 @@ def gate_tally(checks):
     return passed, failed, unresolved, tally
 
 
+def package_files(date_str, staging_dir):
+    stage = Path(staging_dir)
+    names = [f"{prefix}-{date_str}.json" for prefix in ("data", "bn", "index")]
+    names += [f"edition-{date_str}.{ext}" for ext in ("pdf", "xlsx")]
+    return {name: (stage / name).read_bytes() for name in names if (stage / name).is_file()}
+
+
+def package_fingerprint(files):
+    manifest = {name: hashlib.sha256(content).hexdigest() for name, content in files.items()}
+    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def run_check(date_str, run_dir, staging_dir, editions_dir=None,
               app_editions_dir=None):
+    fingerprint = package_fingerprint(package_files(date_str, staging_dir))
     checks, _ctx = check_gate(date_str, run_dir, staging_dir, editions_dir,
                               app_editions_dir)
+    if fingerprint != package_fingerprint(package_files(date_str, staging_dir)):
+        return _refuse("staged package changed while the gate was running")
     passed, failed, unresolved, tally = gate_tally(checks)
     if passed == len(checks):
         verdict = ("READY to publish under the v2 gate (%d/%d). All v2 "
@@ -1063,6 +1087,7 @@ def run_check(date_str, run_dir, staging_dir, editions_dir=None,
         "tally": tally,
         "verdict": verdict,
         "evaluated_by": "publish_v2.py --check",
+        "package_sha256": fingerprint,
     }
     review_path = Path(run_dir) / f"review-v2-{date_str}.json"
     save_json(review_path, review)
@@ -1135,7 +1160,9 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
         appr = load_json(appr_path)
     except Exception as exc:  # noqa: BLE001
         return _refuse(f"{appr_path.name} unreadable ({exc}). Nothing written.")
-    if not isinstance(appr, dict) or not appr.get("approved"):
+    if not isinstance(appr, dict):
+        return _refuse("approval file must contain a JSON object")
+    if appr.get("approved") is not True:
         return _refuse(f"approval file says approved="
                        f"{str(appr.get('approved')).lower()}. "
                        f"Corrections requested: {appr.get('corrections')}. "
@@ -1148,25 +1175,27 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
         review = load_json(review_path)
     except Exception as exc:  # noqa: BLE001
         return _refuse(f"{review_path.name} unreadable ({exc}). Nothing written.")
-    review_checks = review.get("checks", []) or []
+    if not isinstance(review, dict) or review.get("date") != date_str:
+        return _refuse("review does not match this edition date")
+    review_checks = review.get("checks", [])
+    if not isinstance(review_checks, list) or any(not isinstance(c, dict) for c in review_checks):
+        return _refuse("review checks must be a list of objects")
     n_pass = sum(1 for c in review_checks if c.get("pass") is True)
-    if len(review_checks) != 16 or n_pass != 16:
+    check_ids = sorted(c["n"] for c in review_checks if type(c.get("n")) is int)
+    if len(review_checks) != 16 or n_pass != 16 or check_ids != list(range(1, 17)):
         return _refuse(f"gate review is {n_pass}/{len(review_checks)} pass "
                        f"({review.get('tally', 'no tally')}) -- need 16/16. "
                        "Nothing written.")
-    data_path = staging_dir / f"data-{date_str}.json"
-    bn_path = staging_dir / f"bn-{date_str}.json"
-    staged_index_path = staging_dir / f"index-{date_str}.json"
-    for p, what in ((data_path, "staged data file"),
-                    (bn_path, "staged BN file"),
-                    (staged_index_path, "staged index file")):
-        if not p.exists():
-            return _refuse(f"{what} missing: {p}. Nothing written.")
     try:
-        data = load_json(data_path)
-        bn = load_json(bn_path)
-        staged_index = load_json(staged_index_path)
-    except Exception as exc:  # noqa: BLE001
+        artifacts = package_files(date_str, staging_dir)
+        digest = package_fingerprint(artifacts)
+        if (review.get("package_sha256") != digest
+                or appr.get("package_sha256") != digest):
+            return _refuse("approval and gate must match the exact staged package")
+        data = json.loads(artifacts[f"data-{date_str}.json"])
+        bn = json.loads(artifacts[f"bn-{date_str}.json"])
+        staged_index = json.loads(artifacts[f"index-{date_str}.json"])
+    except (OSError, LookupError, ValueError) as exc:
         return _refuse(f"staged file unreadable ({exc}). Nothing written.")
     # Coverage must be the gate-verified label.
     expected_cov = coverage_label(day)
@@ -1228,9 +1257,9 @@ def run_publish(date_str, run_dir, staging_dir, editions_dir,
     # xlsx/pdf exports, if the staging dir has them.
     exports = []
     for ext in ("xlsx", "pdf"):
-        src = staging_dir / f"edition-{date_str}.{ext}"
-        if src.exists():
-            shutil.copy2(src, editions_dir / f"edition-{date_str}.{ext}")
+        filename = f"edition-{date_str}.{ext}"
+        if filename in artifacts:
+            (editions_dir / filename).write_bytes(artifacts[filename])
             exports.append(f"edition-{date_str}.{ext}")
         else:
             log(f"no staged edition-{date_str}.{ext} -- not copied "

@@ -1,0 +1,81 @@
+"""Regressions for sourced study context and final-edition release checks."""
+
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from content_gate import check_edition
+from edition_quality import apply_bangla_review, edition_problems
+from publish_v2 import package_files, package_fingerprint, run_publish
+from study_context import attach_study_context
+from concept_chains import POLICY_RATE_ARTICLE
+
+
+class StudyReleaseTests(unittest.TestCase):
+    def test_absent_content_evidence_fails(self):
+        with TemporaryDirectory() as directory:
+            result = check_edition(directory, "2026-12-02")
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["items_checked"], 0)
+        self.assertEqual(result["mcqs_checked"], 0)
+
+    def test_sourced_context_only_attaches_to_matching_stories(self):
+        policy = {"id": "CA01", "sources": [{"url": POLICY_RATE_ARTICLE}]}
+        climate = {"id": "CA02", "headline": "Climate funding at COP31"}
+        unrelated = {"id": "CA03", "headline": "Sports results"}
+        attach_study_context([policy, climate, unrelated], "2026-12-02")
+        self.assertEqual(len(policy["knowledge_map"]["edges"]), 3)
+        events = climate["timeline"]
+        self.assertEqual([event["date"] for event in events], ["2015-12-12", "2016-11-04"])
+        self.assertTrue(all(event["source_url"].startswith("https://unfccc.int/") for event in events))
+        self.assertNotIn("timeline", unrelated)
+        self.assertNotIn("knowledge_map", unrelated)
+
+    def test_language_gate_and_percentage_point_units(self):
+        english = {
+            "stories": [{"id": "CA01", "sources": [{"url": POLICY_RATE_ARTICLE}]}],
+            "mcqs": [{"no": 1, "section": "Current Affairs",
+                      "question": "Rises by ______ percentage points?",
+                      "correct": "A", "options": {"A": "1.13 percent"}}],
+        }
+        bengali = {
+            "stories": {"CA01": {"headline": "Policy", "one_liner": "খবর",
+                                  "summary": "সারাংশ", "why_it_matters": "প্রাসঙ্গিকতা"}},
+            "mcqs": {"1": {"question": "How much?", "explanation": "ব্যাখ্যা"}},
+        }
+        self.assertEqual(len(edition_problems(english, bengali)), 3)
+        with self.assertRaisesRegex(ValueError, "different story"):
+            apply_bangla_review(english, bengali, {"stories": {"CA01": {"headline": "নীতি"}}})
+        apply_bangla_review(english, bengali, {
+            "stories": {"CA01": {"source_url": POLICY_RATE_ARTICLE, "headline": "নীতিসুদহার"}},
+            "mcqs": {"1": {"question_en": "Rises by ______ percentage points?",
+                            "question": "কত শতাংশ পয়েন্ট বেড়েছে?"}},
+        })
+        english["mcqs"][0]["options"]["A"] = "1.13"
+        self.assertEqual(edition_problems(english, bengali), [])
+
+    def test_altered_bangla_invalidates_package_approval(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            day = "2026-12-02"
+            for prefix in ("data", "bn", "index"):
+                (path / f"{prefix}-{day}.json").write_text("{}")
+            digest = package_fingerprint(package_files(day, path))
+            (path / f"review-v2-{day}.json").write_text(json.dumps({
+                "date": day, "package_sha256": digest,
+                "checks": [{"n": n, "pass": True} for n in range(1, 17)],
+            }))
+            (path / f"approval-{day}.json").write_text(json.dumps({
+                "approved": True, "reviewer": "Fixture", "package_sha256": digest,
+            }))
+            (path / f"bn-{day}.json").write_text('{"changed": true}')
+            output = path / "published"
+            self.assertEqual(run_publish(day, path, path, output, output, path / "tracker"), 1)
+            self.assertFalse(output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

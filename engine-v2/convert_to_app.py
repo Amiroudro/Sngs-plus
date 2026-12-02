@@ -1705,6 +1705,9 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
             f"{sum(len(s.get('learning_module', {}).get('vocabulary', [])) for s in stories_en)} "
             f"edition words in total")
 
+    from study_context import attach_study_context
+    attach_study_context(stories_en, day_iso)
+
     # --- Concept Chains (Rudro 2026-11-27) ------------------------------
     # Opt-in ONLY, runs AFTER the learning modules are attached (it
     # reads story["learning_module"].topic_gk). Default OFF -- the
@@ -1890,6 +1893,14 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         "stories": stories_bn,
         "mcqs": {str(m["no"]): m["_bn"] for m in mcqs},
     }
+    bangla_review = run_dir / f"bangla-review-{date_str}.json"
+    if bangla_review.is_file():
+        from edition_quality import apply_bangla_review
+        reviewed = load_json(bangla_review)
+        if reviewed.get("edition_date") != day_iso:
+            raise ValueError("Bangla review does not match the edition date")
+        apply_bangla_review(data, bn, reviewed)
+
     # --- staging index: copy the live index, append the new entry ------
     live_index = load_json(Path(editions_dir) / "index.json"
                            if editions_dir else EDITIONS_DIR / "index.json")

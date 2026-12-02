@@ -35,6 +35,7 @@ import '../state/app_state.dart';
 import '../widgets/app_theme.dart';
 import 'concept_chain_section.dart';
 import 'learning_module_section.dart';
+import 'study_context_section.dart';
 
 class StoryDetailScreen extends StatefulWidget {
   final Edition edition;
@@ -243,6 +244,9 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
       // no crash, no empty sections.
       if (lang == 'bn' && story.conceptChain != null)
         ConceptChainSection(chain: story.conceptChain!),
+      if (lang == 'bn' &&
+          (story.timeline.isNotEmpty || story.knowledgeMap != null))
+        StudyContextSection(timeline: story.timeline, knowledgeMap: story.knowledgeMap),
       if (story.learningModule != null) ...[
         const SizedBox(height: 30),
         LearningModuleSection(

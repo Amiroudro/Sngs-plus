@@ -210,6 +210,10 @@ def try_publish(date, run_dir, staging, editions_dir, app_editions_dir,
     """Publish only with approval. Returns (published, reason)."""
     appr_path = Path(run_dir) / f"approval-{date}.json"
     if auto_publish:
+        review = _load_json(Path(run_dir) / f"review-v2-{date}.json")
+        fingerprint = review.get("package_sha256") if isinstance(review, dict) else None
+        if not isinstance(fingerprint, str) or len(fingerprint) != 64:
+            return False, "gate review is missing its package fingerprint"
         notes = ("Auto-publish on 16/16 under Rudro's rule 2026-11-15 "
                  "(reviewer 'auto-15/15' is the historical name of the "
                  "grant; the gate is now 16 checks after the Phase 3 "
@@ -221,6 +225,7 @@ def try_publish(date, run_dir, staging, editions_dir, app_editions_dir,
             notes += " " + fallback_note
         _save_json(appr_path, {"approved": True,
                                "reviewer": AUTO_REVIEWER,
+                               "package_sha256": fingerprint,
                                "notes": notes})
         log(f"auto-publish approval written ({AUTO_REVIEWER})")
     elif publish_flag:
@@ -512,14 +517,15 @@ def main(argv=None):
         return report["exit_code"]
 
     # Tier 2: v1-collector rebuild through the same Steps 2-10.
-    log(f"fallback tier 2: v1-collector rebuild ({fb_reason})")
+    log(f"fallback tier 2: saved-batch rebuild ({fb_reason})")
     report["fallback"] = f"attempted: {fb_reason}"
     report["engine_path"] = "main (v2) FAILED; fallback (nirjas-fallback)"
     try:
         rc, _ = run_cmd(
             [PY, str(ENGINE_V2 / "nirjas_fallback.py"), "--date", date,
-             "--reason", fb_reason, "--out", str(fb_dir)],
-            "fallback (v1 collector + v2 Steps 2-10)")
+             "--reason", fb_reason, "--out", str(fb_dir),
+             "--editions-dir", str(editions_dir)],
+            "fallback (saved batch + guarded Steps 2-10)")
         if rc != 0:
             raise RuntimeError(f"nirjas_fallback.py exited {rc}")
         fb_stats = edition_stats(fb_dir, date)
@@ -547,7 +553,7 @@ def main(argv=None):
                               if fb_ed.get("filled") else
                               "empty (" + fb_ed.get("reason", "") + ")")}
         report["fallback"] = (
-            f"v1-collector rebuild in runs/{date}-fallback: collected "
+            f"saved-batch rebuild in runs/{date}-fallback: collected "
             f"{fb_stats.get('collected')} articles, page "
             f"{fb_stats.get('page_items')} items, "
             f"{fb_vocab.get('words')}/{fb_vocab.get('phrases')}/"

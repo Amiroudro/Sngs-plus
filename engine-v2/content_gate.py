@@ -548,39 +548,55 @@ def check_edition(run_dir, date):
     bodies) and runs/<date>/questions-<date>.json. Returns the
     report dict and writes content-gate-<date>.json beside them."""
     run_dir = Path(run_dir)
-    items = []
-    try:
-        data = json.loads((run_dir / ("items-%s.json" % date)).read_text(
-            encoding="utf-8"))
-        items = data.get("items") or []
-    except Exception:
-        pass
-    questions = {}
-    try:
-        questions = json.loads((run_dir / ("questions-%s.json" % date))
-                               .read_text(encoding="utf-8"))
-    except Exception:
-        pass
-    page_ids = None
-    try:
-        page = json.loads((run_dir / ("page-%s.json" % date)).read_text(
-            encoding="utf-8"))
-        page_ids = {it.get("id", "") for sec in
-                    (page.get("sections") or {}).values() for it in sec}
-    except Exception:
-        page_ids = None
-    # Only the page items are published, so only they are gated;
-    # non-page kept items are checked nowhere (their MCQs are not
-    # in the edition either).
-    gated = [it for it in items
-             if page_ids is None or it.get("id", "") in page_ids]
     failures = []
-    for item in gated:
-        failures += _check_item(item)
-    items_by_id = {it.get("id", ""): it for it in items}
-    mcq_failures, mcq_checked = _check_mcqs(questions, items_by_id,
-                                            page_ids=page_ids)
-    failures += mcq_failures
+
+    def missing(detail):
+        failures.append({"item_id": "", "check": "evidence", "detail": detail})
+
+    def read(name):
+        path = run_dir / f"{name}-{date}.json"
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(document, dict):
+                raise ValueError("expected a JSON object")
+            return document
+        except (OSError, ValueError) as error:
+            missing(f"{name}: {error}")
+            return {}
+
+    items = read("items").get("items")
+    questions = read("questions")
+    sections = read("page").get("sections")
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        missing("items evidence must be a list of objects")
+        items = []
+    page_ids = []
+    if isinstance(sections, dict):
+        for section in sections.values():
+            if not isinstance(section, list) or any(not isinstance(row, dict) for row in section):
+                missing("page sections must contain lists of story records")
+                continue
+            page_ids.extend(row.get("id") for row in section)
+    if not page_ids or any(not isinstance(identifier, str) or not identifier for identifier in page_ids):
+        missing("no valid page story IDs")
+        page_ids = []
+    if len(set(page_ids)) != len(page_ids):
+        missing("duplicate page story IDs")
+    items_by_id = {item["id"]: item for item in items if isinstance(item.get("id"), str)}
+    gated = []
+    for identifier in page_ids:
+        item = items_by_id.get(identifier)
+        if item is None:
+            missing(f"no article evidence for page story {identifier}")
+            continue
+        gated.append(item)
+        failures.extend(_check_item(item))
+    mcq_checked = 0
+    if page_ids and questions:
+        mcq_failures, mcq_checked = _check_mcqs(questions, items_by_id, page_ids=set(page_ids))
+        failures.extend(mcq_failures)
+    if mcq_checked == 0:
+        missing("no page questions checked")
     report = {
         "date": date,
         "gate": "content-gate (Phase 3)",
