@@ -943,8 +943,9 @@ def check_15_validator(date_str, staging_dir, editions_dir=None,
     scratch copy of the repo tree (live editions/ is never touched):
     copy editions/ + app/assets/editions/ + the validator + its
     allowlist to a temp dir, insert the staged data/bn/index files,
-    run the validator there. Any FAIL (non-zero exit) is a gate
-    failure; validator FLAGs are informational, not failures.
+    run the validator before and after staging. Every failure on the
+    staged edition and every newly introduced archive failure blocks
+    release. Previously failing historical entries are reported.
     The renovated-archive standard (exactly 2 EN + 2 BN exam_qa per
     story, BN english_fallback_allowed False) is checked first, on
     the staged files directly -- the local validator does not enforce
@@ -1005,14 +1006,16 @@ def check_15_validator(date_str, staging_dir, editions_dir=None,
             (tmp / "tools").mkdir()
             shutil.copy2(validator, tmp / "tools" / "validate_editions.py")
             shutil.copy2(allowlist, tmp / "tools" / "validate_editions_allowlist.json")
+            command = [sys.executable, "tools/validate_editions.py"]
+            baseline = subprocess.run(command, cwd=tmp, capture_output=True,
+                                      text=True, timeout=300)
             shutil.copy2(data_path, tmp / "editions" / f"data-{date_str}.json")
             shutil.copy2(data_path, tmp / "app" / "assets" / "editions" / f"data-{date_str}.json")
             shutil.copy2(bn_path, tmp / "app" / "assets" / "editions" / f"bn-{date_str}.json")
             shutil.copy2(index_path, tmp / "editions" / "index.json")
             shutil.copy2(index_path, tmp / "app" / "assets" / "editions" / "index.json")
-            proc = subprocess.run(
-                [sys.executable, "tools/validate_editions.py"],
-                cwd=tmp, capture_output=True, text=True, timeout=300)
+            proc = subprocess.run(command, cwd=tmp, capture_output=True,
+                                  text=True, timeout=300)
             out = (proc.stdout + proc.stderr).strip().splitlines()
             tail = " | ".join(out[-3:]) if out else ""
             if proc.returncode == 0:
@@ -1023,10 +1026,40 @@ def check_15_validator(date_str, staging_dir, editions_dir=None,
                               f"{lm_detail}; {contract_detail}"
                               + (f"; {n_flags} longest-correct flags, all "
                                  "pre-existing live editions" if n_flags else ""))
+            known, introduced = archive_validator_failures(baseline, proc, date_str)
+            if known and not introduced:
+                return True, (f"Staged edition passed; {known} existing historical "
+                              f"archive failures remain; {renov_detail}; {lm_detail}; "
+                              f"{contract_detail}")
+            diagnostic = " | ".join(introduced[:5]) if introduced else tail
             return False, (f"validator exit {proc.returncode} on scratch "
-                          f"copy incl. staged {date_str}: {tail}")
+                          f"copy incl. staged {date_str}: {diagnostic}")
     except Exception as exc:  # noqa: BLE001 - validator problems fail the check
         return False, f"validator run failed: {exc}"
+
+
+def archive_validator_failures(baseline, staged, date_str):
+    """Only waive identical, dated failures older than the staged edition."""
+    from collections import Counter
+
+    def reported(result):
+        return [line.strip().removeprefix("FAIL ") for line in result.stdout.splitlines()
+                if line.strip().startswith("FAIL ")]
+
+    failures = reported(staged)
+    if staged.stderr.strip() or not failures or not re.search(r"^FAILED: \d+ check", staged.stdout, re.M):
+        return 0, []
+    previous = Counter(reported(baseline)) if not baseline.stderr.strip() else Counter()
+    known = 0
+    introduced = []
+    for failure in failures:
+        dated = re.match(r"^(\d{4}-\d{2}-\d{2})(?:\s|:)", failure)
+        if dated and dated[1] < date_str and previous[failure]:
+            previous[failure] -= 1
+            known += 1
+        else:
+            introduced.append(failure)
+    return known, introduced
 
 
 def gate_tally(checks):
