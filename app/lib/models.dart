@@ -1044,6 +1044,7 @@ class Story {
   final List<String> keywords;
   final String? detail;
   final LearningModule? learningModule;
+  final Map<String, dynamic>? conceptChain;
   final String? imageUrl;
 
   /// Bengali overlay, if one was bundled for this edition.
@@ -1071,6 +1072,7 @@ class Story {
     this.keywords = const [],
     this.detail,
     this.learningModule,
+    this.conceptChain,
     this.imageUrl,
   });
 
@@ -1107,6 +1109,9 @@ class Story {
       keywords: parseStringList(json['keywords']) ?? const [],
       detail: asStr(json['detail']),
       imageUrl: asStr(json['image_url']),
+      conceptChain: json['concept_chain'] is Map<String, dynamic>
+          ? json['concept_chain'] as Map<String, dynamic>
+          : null,
       learningModule: json['learning_module'] is Map<String, dynamic>
           ? LearningModule.fromJson(
               json['learning_module'] as Map<String, dynamic>)

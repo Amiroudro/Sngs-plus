@@ -892,9 +892,51 @@ _CURATED_COP31 = {
 CURATED_CHAINS = {"2026-11-22:CA04": _CURATED_COP31}
 
 
+POLICY_RATE_ARTICLE = "https://www.prothomalo.com/business/bank/89wzsl54b7"
+POLICY_RATE_SOURCE = "https://www.bankofengland.co.uk/monetary-policy/the-interest-rate-bank-rate"
+
+
+def policy_rate_chain(story, edition_date):
+    """A sourced explainer for the specific reported policy recommendation."""
+    if not any(str(source.get("url", "")).split("?", 1)[0] == POLICY_RATE_ARTICLE
+               for source in story.get("sources", []) if isinstance(source, dict)):
+        return None
+    concepts = (
+        ("Policy rate", "নীতিসুদহার",
+         "কেন্দ্রীয় ব্যাংকের নীতিসুদহারের পরিবর্তন ব্যাংকের ঋণ ও আমানতের সুদে প্রভাব ফেলতে পারে।"),
+        ("Borrowing costs", "ঋণের খরচ",
+         "ঋণের সুদ কমলে সাধারণত ধার নেওয়ার খরচ কমে। এতে পরিবার ও ব্যবসার ব্যয় বাড়তে পারে।"),
+        ("Inflation", "মূল্যস্ফীতি",
+         "চাহিদা বাড়লে দামের ওপর ঊর্ধ্বমুখী চাপ তৈরি হতে পারে। সুদ কমলেই মূল্যস্ফীতি সঙ্গে সঙ্গে বদলায় না।"),
+    )
+    nodes = [
+        {"id": f"policy-rate-{index}", "name_en": english, "name_bn": bangla,
+         "facts": [{"text": fact, "source_name": "Bank of England", "source_url": POLICY_RATE_SOURCE}],
+         "unverified": False}
+        for index, (english, bangla, fact) in enumerate(concepts, start=1)
+    ]
+    return {
+        "story_key": f"{edition_date}:{story['id']}", "curated": True,
+        "intro_bn": "এটি নীতিসুদহার কমানোর একটি সুপারিশ। কেন্দ্রীয় ব্যাংকের কার্যকর সিদ্ধান্ত হিসেবে পড়বেন না।",
+        "intro_source_url": POLICY_RATE_ARTICLE,
+        "nodes": nodes,
+        "quizzes": {"policy-rate-3": [{
+            "question": "নীতিসুদহার কমলে মূল্যস্ফীতির ওপর চাপ কীভাবে তৈরি হতে পারে?",
+            "options": ["ঋণের খরচ কমে ব্যয় ও চাহিদা বাড়তে পারে।",
+                        "ব্যাংকের সব ঋণ স্বয়ংক্রিয়ভাবে বাতিল হয়।",
+                        "নীতিসুদহার বদলালেই পণ্যের দাম নির্ধারিত হয়।"],
+            "correct_index": 0,
+            "explanation": "ঋণ সস্তা হলে ব্যয় বাড়তে পারে। সরবরাহ একই থাকলে বেশি চাহিদা দামের ওপর চাপ তৈরি করতে পারে।",
+        }]},
+    }
+
+
 def chain_for_story(story, edition_date, all_editions):
     """Curated chain wins when one exists for this story, else the
     generic builder. Returns None when the story gets no chain."""
+    policy_chain = policy_rate_chain(story, edition_date)
+    if policy_chain is not None:
+        return policy_chain
     key = f"{edition_date}:{story.get('id')}"
     if key in CURATED_CHAINS:
         return json.loads(json.dumps(CURATED_CHAINS[key]))

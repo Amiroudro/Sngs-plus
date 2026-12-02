@@ -33,6 +33,7 @@ import '../models.dart';
 import '../services/share_service.dart';
 import '../state/app_state.dart';
 import '../widgets/app_theme.dart';
+import 'concept_chain_section.dart';
 import 'learning_module_section.dart';
 
 class StoryDetailScreen extends StatefulWidget {
@@ -240,6 +241,8 @@ class _StoryDetailScreenState extends State<StoryDetailScreen> {
       // Learning module (2026-11-17 renovation): rendered only when
       // this story carries one. Older data renders exactly as before —
       // no crash, no empty sections.
+      if (lang == 'bn' && story.conceptChain != null)
+        ConceptChainSection(chain: story.conceptChain!),
       if (story.learningModule != null) ...[
         const SizedBox(height: 30),
         LearningModuleSection(

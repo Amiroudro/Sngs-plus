@@ -182,7 +182,7 @@ def convert_export_gate(date, run_dir, staging, editions_dir,
             "--run-dir", str(run_dir), "--staging", str(staging),
             "--editions-dir", str(editions_dir)]
     if learning_modules:
-        conv.append("--learning-modules")
+        conv.extend(["--learning-modules", "--concept-chains"])
     rc, _ = run_cmd(conv, "convert")
     if rc != 0:
         return False, "convert", None
