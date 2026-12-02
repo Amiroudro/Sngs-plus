@@ -328,8 +328,8 @@ def _number_matches(sentence):
         if (m.start() >= 2 and sentence[m.start() - 1] == ":"
                 and sentence[m.start() - 2].isdigit()):
             continue  # minute part of HH:MM
-        if re.match(r"\s*min\s+read\b", sentence[m.end():], flags=re.I):
-            continue  # "2 min read"
+        if re.match(r"\s*(?:[ap]\.?m\.?\b|min\s+read\b)", sentence[m.end():], flags=re.I):
+            continue  # "6am" or "2 min read"
         out.append(m)
     return out
 
@@ -439,7 +439,7 @@ def _make_what(sentence, value, unit, date_phrase):
     s = sentence
     # Time-of-day and read-time fragments ("07:50 pm", "2 min read")
     # are page furniture, not the fact: strip them before anything else.
-    s = re.sub(r"\b\d{1,2}:\d{2}\s*(?:am|pm)\b", " ", s, flags=re.I)
+    s = re.sub(r"\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?", " ", s, flags=re.I)
     s = re.sub(r"\b\d+\s*min\s+read\b", " ", s, flags=re.I)
     if date_phrase:
         s = s.replace(date_phrase, " ", 1)
