@@ -215,7 +215,6 @@ DAILY_PUBLISHER_HOSTS = frozenset({
     "dainikpurbokone.net",
 })
 
-
 def shortlist_clusters(clusters, by_id, limit=50):
     """Budget full-text review by headline relevance and publisher group."""
     ranks = {}
@@ -555,7 +554,7 @@ def _run_article_batch(date, articles, clusters, outdir, stats, engine_label,
                     "source": by_id[d["id"]]["source"]} for d in maybe]
     history = editions_dir if editions_dir is not None else HERE.parent / "editions"
     page = build_page(date, final_items, maybe_items, gk_fact=GK_FACT,
-                      editorial=editorial_slot,
+                      editorial=editorial_slot, allow_policy_backfill=(limit == 80),
                       previously_published_urls=previous_edition_urls(history, date))
     _save_json(outdir / f"page-{date}.json", page)
     stats["page_items"] = sum(len(v) for v in page["sections"].values())
