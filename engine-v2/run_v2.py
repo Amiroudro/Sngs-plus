@@ -216,7 +216,7 @@ DAILY_PUBLISHER_HOSTS = frozenset({
 })
 
 
-def shortlist_clusters(clusters, by_id):
+def shortlist_clusters(clusters, by_id, limit=50):
     """Budget full-text review by headline relevance and publisher group."""
     ranks = {}
     groups = ([], [])
@@ -236,12 +236,24 @@ def shortlist_clusters(clusters, by_id):
     rank = lambda cluster: ranks[cluster["main_id"]]
     daily, other = (sorted(group, key=rank) for group in groups)
     chosen = daily[:35] + other[:15]
-    chosen.extend(sorted(daily[35:] + other[15:], key=rank)[:50 - len(chosen)])
+    chosen.extend(sorted(daily[35:] + other[15:], key=rank)[:limit - len(chosen)])
     return chosen
 
 
 def run_from_articles(date, articles, clusters, outdir, stats=None,
                       engine_label="v2", fallback=None, editions_dir=None):
+    attempts = []
+    for limit in (50, 60, 70, 80):
+        result = _run_article_batch(date, articles, clusters, outdir, stats,
+                                    engine_label, fallback, editions_dir, limit, attempts)
+        if (result["page_items"] >= 12 or result["clusters"] < limit
+                or result["clusters"] == result["clusters_discovered"]):
+            break
+    return result
+
+
+def _run_article_batch(date, articles, clusters, outdir, stats, engine_label,
+                       fallback, editions_dir, limit, attempts):
     """Steps 2-10 + edition file, from an already-collected batch.
 
     This is the ONE pipeline body: the main path (run()) and the
@@ -295,7 +307,7 @@ def run_from_articles(date, articles, clusters, outdir, stats=None,
         news_clusters.append({"members": members, "main_id": main_id,
                               "size": len(members)})
     stats["clusters_discovered"] = len(news_clusters)
-    clusters = shortlist_clusters(news_clusters, by_id)
+    clusters = shortlist_clusters(news_clusters, by_id, limit)
     mains = {c["main_id"] for c in clusters}
     stats["clusters"] = len(clusters)
     main_articles = [by_id[m] for m in sorted(mains) if m in by_id]
@@ -547,6 +559,9 @@ def run_from_articles(date, articles, clusters, outdir, stats=None,
                       previously_published_urls=previous_edition_urls(history, date))
     _save_json(outdir / f"page-{date}.json", page)
     stats["page_items"] = sum(len(v) for v in page["sections"].values())
+    attempts.append({"limit": limit, "reviewed_clusters": stats["clusters"],
+                     "qualified_stories": stats["page_items"]})
+    stats["review_budget_attempts"] = list(attempts)
     stats["page_maybe"] = len(page.get("maybe_items", []))
     stats["page_balance"] = page.get("balance", {})
     stats["page_order"] = [s["id"] for s in
