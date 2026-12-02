@@ -1160,6 +1160,8 @@ def mcq_filters(mcq, story, kept_stories, articles):
         return False, "stem does not end with '?'"
     if len(stem) < 12:
         return False, "stem too short"
+    if re.search(r"_{2,}\s*[ap]\.?m\b|\b(?:petition|case)\s+no\.\s*_{2,}", stem, re.I):
+        return False, "incidental clock time or case identifier"
     # Negative stems are rejected by the gate (publish_v2 check 7):
     # a Step 8 cloze can carry an incidental 'not' from its quote
     # ("the government is not satisfied") -- never select it.
