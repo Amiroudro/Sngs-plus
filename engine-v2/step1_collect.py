@@ -128,6 +128,7 @@ import sys
 import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -508,7 +509,7 @@ def _fetch_route(url, name, report, method, state):
     """Fetch one route, respecting robots.txt. Returns the raw text
     or None. Every outcome (ok / robots-blocked / fetch failed) is
     recorded in `report` and, on success, in the persisted state."""
-    if method in {"bing-rss", "bing-rss-editorial", "google-news-rss"}:
+    if method in {"bing-rss", "bing-rss-editorial", "google-news-rss", "bangladesh-news"}:
         allowed = rights_registry.discovery_host_allowed(url)
         reason = "discovery route is not approved"
     else:
@@ -547,6 +548,78 @@ def _report_items(name, report, method, items, state):
                     "fresh": is_fresh,
                     "last_success": state.get(name, {}).get("last_success")}
     return is_fresh
+
+
+BANGLADESH_NEWS_URL = "https://bangladeshnews.app/"
+
+
+class _DiscoveryMarkup(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.published = ""
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "a" and fields.get("href"):
+            self.links.append(fields["href"])
+        if tag == "meta" and fields.get("property") == "article:published_time":
+            self.published = fields.get("content") or ""
+
+
+def bangladesh_news_links(text):
+    """Unwrap original publisher URLs without visiting aggregator article pages."""
+    markup = _DiscoveryMarkup()
+    markup.feed(text)
+    seen = set()
+    for href in markup.links:
+        try:
+            wrapper = urllib.parse.urlsplit(urllib.parse.urljoin(BANGLADESH_NEWS_URL, href))
+            if (wrapper.scheme, wrapper.netloc, wrapper.path) != (
+                "https", "bangladeshnews.app", "/news.html"
+            ):
+                continue
+            urls = urllib.parse.parse_qs(wrapper.query).get("url", [])
+            if len(urls) != 1:
+                continue
+            target = urllib.parse.urlsplit(urls[0])
+            if (target.scheme != "https" or not target.hostname or target.username is not None
+                    or target.port not in (None, 443) or not target.path.strip("/")):
+                continue
+            url = common.strip_tracking(target._replace(fragment="").geturl())
+        except ValueError:
+            continue
+        if url not in seen and not any(part in url for part in SKIP_URL_PARTS):
+            seen.add(url)
+            yield url
+
+
+def collect_bangladesh_news(report, state, existing, limit=15):
+    name = "Bangladesh News discovery"
+    method = "bangladesh-news"
+    index = _fetch_route(BANGLADESH_NEWS_URL, name, report, method, state)
+    if not index:
+        return []
+    seen = {common.strip_tracking(item["url"]) for item in existing}
+    candidates = [url for url in bangladesh_news_links(index)
+                  if url not in seen and rights_registry.page_metadata_decision(url)[0]]
+    items = []
+    for url in candidates[:limit]:
+        if not common.robots_allowed(url):
+            continue
+        try:
+            original = common.fetch_text(url, timeout=8)
+        except Exception:
+            continue
+        markup = _DiscoveryMarkup()
+        markup.feed(original)
+        title = extract_page_title(original)
+        if title and common.parse_pubdate(markup.published):
+            items.append({"title": title, "url": url, "source": rights_registry.publisher_name(url),
+                          "section": "", "published": markup.published, "summary": "",
+                          "found_via": method, "title_source": "page"})
+    _report_items(name, report, method, items, state)
+    return items
 
 
 def collect_bing(report, state):
@@ -1361,6 +1434,7 @@ def collect(day, bodies=False, keep_ids=None):
     paste_articles, paste_found = read_paste_file(day)
     if paste_articles:
         all_items.extend(paste_articles)
+    all_items.extend(collect_bangladesh_news(report, state, all_items))
     report["paste"] = {"method": "paste",
                        "status": (f"found, {len(paste_articles)} articles"
                                   if paste_found else "no paste file"),
