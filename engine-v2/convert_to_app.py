@@ -1497,12 +1497,18 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     # --- story order: at_a_glance order (score desc, then newest) ----
     sections = page.get("sections", {})
     flat = [it for sec in sections.values() for it in sec]
-    by_headline = {it["headline"]: it for it in flat}
-    ordered = []
-    for row in page.get("at_a_glance", []):
-        it = by_headline.get(row.get("event", ""))
-        if it is not None and it not in ordered:
-            ordered.append(it)
+    by_id_in_page = {it["id"]: it for it in flat}
+    selection = page.get("selection_order")
+    if selection:
+        ordered = [by_id_in_page[row["id"]] for row in selection
+                   if row.get("id") in by_id_in_page]
+    else:
+        by_headline = {it["headline"]: it for it in flat}
+        ordered = []
+        for row in page.get("at_a_glance", []):
+            it = by_headline.get(row.get("event", ""))
+            if it is not None and it not in ordered:
+                ordered.append(it)
     for it in flat:  # fallback: anything missing from at_a_glance
         if it not in ordered:
             ordered.append(it)

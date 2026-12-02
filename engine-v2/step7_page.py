@@ -35,7 +35,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -382,8 +382,22 @@ def max_per_topic():
     return 3
 
 
+def previous_edition_urls(editions_dir, date):
+    """Read source URLs from the previous day's published briefing."""
+    previous = (datetime.strptime(date, "%Y-%m-%d").date() - timedelta(days=1)).isoformat()
+    path = Path(editions_dir) / f"data-{previous}.json"
+    if not path.is_file():
+        return set()
+    edition = json.loads(path.read_text(encoding="utf-8"))
+    if edition.get("status") != "published" or edition.get("edition_date") != previous:
+        return set()
+    return {common.strip_tracking(source["url"])
+            for story in edition.get("stories", []) for source in story.get("sources", [])
+            if source.get("url")}
+
+
 def build_page(date, items, maybe_items=None, gk_fact=None,
-               editorial=None, max_per_topic_n=None):
+               editorial=None, max_per_topic_n=None, previously_published_urls=()):
     """Build the daily page JSON for ``date`` from kept ``items``.
 
     ``items``: list of dicts with id / headline / score /
@@ -405,6 +419,11 @@ def build_page(date, items, maybe_items=None, gk_fact=None,
     cap = (int(max_per_topic_n) if max_per_topic_n is not None
            else max_per_topic())
     norms = [_normalise_item(it, date) for it in (items or [])]
+    previous = set(previously_published_urls)
+    repeats = {
+        norm["id"] for norm in norms
+        if norm["sources"] and common.strip_tracking(norm["sources"][0]["url"]) in previous
+    }
     # Max 15 full items: score desc (total_score first when present,
     # so the four-dimension order — not the legacy 0-3 — decides),
     # then newest first; collection order only breaks exact ties
@@ -413,7 +432,8 @@ def build_page(date, items, maybe_items=None, gk_fact=None,
         norm = p[1]
         total = norm.get("total_score")
         nver = norm.get("verifiable_facts")
-        return (-(total if isinstance(total, (int, float)) else
+        return (norm["id"] in repeats,
+                -(total if isinstance(total, (int, float)) else
                   norm["score"] * 3),
                 -(nver if isinstance(nver, int) else 0),
                 -norm["score"],
@@ -526,11 +546,13 @@ def build_page(date, items, maybe_items=None, gk_fact=None,
             "total_score": norm.get("total_score"),
             "verifiable_facts": norm.get("verifiable_facts"),
             "topic_primary": norm["topic_primary"],
+            "repeated_source": norm["id"] in repeats,
         } for norm in kept],
         "balance": {
             "max_per_topic": cap,
             "per_topic": dict(sorted(per_topic.items())),
             "deferred_ids": [norm["id"] for norm in deferred],
+            "previous_edition_url_matches": sorted(repeats),
         },
         # Phase 4: cross-language event dedupe — the lower-ranked
         # duplicate per (country, kind, date) fingerprint, with the

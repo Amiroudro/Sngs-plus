@@ -367,7 +367,8 @@ def main(argv=None):
         rc, _ = run_cmd(
             [PY, str(ENGINE_V2 / "run_v2.py"), "--date", date]
             + ([] if args.reuse_articles else ["--fresh"])
-            + ["--collect-attempts", str(args.collect_attempts)],
+            + ["--collect-attempts", str(args.collect_attempts),
+               "--editions-dir", str(editions_dir)],
             "main pipeline (run_v2 Steps 1-10)")
         if rc != 0:
             raise RuntimeError(f"run_v2.py exited {rc}")

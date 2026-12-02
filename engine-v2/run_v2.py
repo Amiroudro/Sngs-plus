@@ -39,7 +39,7 @@ import common  # noqa: E402  (parse_pubdate for editorial tie-breaks)
 from step4_facts import extract_facts, render_facts_en
 from step5_check import check as step5_check
 from step6_style import render_bangla
-from step7_page import build_page
+from step7_page import build_page, previous_edition_urls
 from step8_questions import (questions_for_item, analytical_for_items,
                                reasoning_for_items, bank2026_for_items)
 from banking_knowledge import load_kb, banking_questions
@@ -127,7 +127,7 @@ def datetime_max():
 
 
 def run(date, fresh=False, collect_attempts=3,
-        collect_delays=(30, 60), engine_label="v2", fallback=None):
+        collect_delays=(30, 60), engine_label="v2", fallback=None, editions_dir=None):
     """Full pipeline for one date. Main path: engine_label "v2".
 
     Step 1 collects with retries: a transient collection failure (or
@@ -201,11 +201,12 @@ def run(date, fresh=False, collect_attempts=3,
     elif clusters_path.exists():
         clusters = _load_json(clusters_path)["clusters"]
     return run_from_articles(date, articles, clusters, outdir, stats,
-                             engine_label=engine_label, fallback=fallback)
+                             engine_label=engine_label, fallback=fallback,
+                             editions_dir=editions_dir)
 
 
 def run_from_articles(date, articles, clusters, outdir, stats=None,
-                      engine_label="v2", fallback=None):
+                      engine_label="v2", fallback=None, editions_dir=None):
     """Steps 2-10 + edition file, from an already-collected batch.
 
     This is the ONE pipeline body: the main path (run()) and the
@@ -501,8 +502,10 @@ def run_from_articles(date, articles, clusters, outdir, stats=None,
     maybe_items = [{"title": by_id[d["id"]]["title"],
                     "url": by_id[d["id"]]["url"],
                     "source": by_id[d["id"]]["source"]} for d in maybe]
+    history = editions_dir if editions_dir is not None else HERE.parent / "editions"
     page = build_page(date, final_items, maybe_items, gk_fact=GK_FACT,
-                      editorial=editorial_slot)
+                      editorial=editorial_slot,
+                      previously_published_urls=previous_edition_urls(history, date))
     _save_json(outdir / f"page-{date}.json", page)
     stats["page_items"] = sum(len(v) for v in page["sections"].values())
     stats["page_maybe"] = len(page.get("maybe_items", []))
@@ -672,9 +675,10 @@ def main():
                     help="re-collect Step 1 instead of reusing the batch")
     ap.add_argument("--collect-attempts", type=int, default=3,
                     help="collection retries on transient failure (default 3)")
+    ap.add_argument("--editions-dir", type=Path, help="published edition history")
     args = ap.parse_args()
     stats = run(args.date, fresh=args.fresh,
-                collect_attempts=args.collect_attempts)
+                collect_attempts=args.collect_attempts, editions_dir=args.editions_dir)
     print(json.dumps(stats, indent=2, ensure_ascii=False))
     return 0
 
