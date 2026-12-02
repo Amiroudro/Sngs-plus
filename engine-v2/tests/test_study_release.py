@@ -10,11 +10,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from content_gate import check_edition
 from edition_quality import apply_bangla_review, edition_problems
 from publish_v2 import package_files, package_fingerprint, run_publish
+from run_v2 import shortlist_clusters
 from study_context import attach_study_context
 from concept_chains import POLICY_RATE_ARTICLE
 
 
 class StudyReleaseTests(unittest.TestCase):
+    def test_review_budget_reserves_specialist_slots_and_reuses_spares(self):
+        articles = {
+            str(i): {"id": str(i), "title": "Bangladesh Bank sets policy rate",
+                     "url": f"https://{'tbsnews.net' if i < 50 else 'sangbad.net.bd'}/{i}"}
+            for i in range(70)
+        }
+        clusters = [{"main_id": key} for key in articles]
+        shortlist = shortlist_clusters(clusters, articles)
+        self.assertEqual(len(shortlist), 50)
+        self.assertEqual(sum(int(row["main_id"]) >= 50 for row in shortlist), 15)
+        reallocated = shortlist_clusters(clusters[:55], articles)
+        self.assertEqual(len(reallocated), 50)
+        self.assertEqual(sum(int(row["main_id"]) >= 50 for row in reallocated), 5)
+
     def test_absent_content_evidence_fails(self):
         with TemporaryDirectory() as directory:
             result = check_edition(directory, "2026-12-02")

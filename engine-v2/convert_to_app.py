@@ -1517,32 +1517,16 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     log(f"page order ({len(ordered)} items): "
         + ", ".join(it["id"] for it in ordered))
 
-    # --- 14 news + 1 editorial = 15 (v1 ceiling; publish.py checklist
-    # caps stories at 15 and requires an editorial story). Drop the
-    # lowest-ranked page item.
-    ed = (page.get("editorial") or {}).get("item")
-    if ed is None:
-        raise SystemExit("no editorial item in the page JSON -- cannot "
-                         "fill the Editorial & Opinion slot")
-    dropped_story = ordered[-1]
-    news_items = ordered[:-1]
-    log(f"dropping lowest-ranked page item {dropped_story['id']} "
-        f"({dropped_story['headline'][:60]!r}) -- 15-story ceiling")
+    editorial = page.get("editorial") or {}
+    ed = editorial.get("item")
+    news_items = ordered[:14 if ed else 15]
     report["editorial"] = {
-        "decision": "14 news + 1 editorial = 15 stories",
-        "why": ("validate_editions.py only requires counts == index, so "
-                "16 would pass it -- but publish.py's checklist caps "
-                "stories at 15 (12-15 ok) and requires an Editorial & "
-                "Opinion story, and v1 Edition 9 has exactly this shape "
-                "(15 stories incl. 1 editorial). Dropping a news story "
-                "keeps every gate green."),
-        "dropped_news_item": {
-            "id": dropped_story["id"],
-            "headline": dropped_story["headline"],
-            "reason": "lowest-ranked page item (score desc, then newest first)",
-        },
-        "editorial_headline": ed.get("headline"),
-        "editorial_source": ed.get("source"),
+        "decision": "Editorial included" if ed else "Editorial unavailable",
+        "empty_reason": editorial.get("empty_reason", ""),
+        "dropped_news_item": ordered[len(news_items)]["id"]
+        if len(ordered) > len(news_items) else None,
+        "editorial_headline": (ed or {}).get("headline"),
+        "editorial_source": (ed or {}).get("source"),
     }
 
     # --- decontaminate facts: a quote that appears in 2+ kept stories'
@@ -1590,20 +1574,22 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         stories_en.append(en)
         stories_bn[ca] = bn
         story_notes[ca] = notes
-    ed_ca = f"CA{len(news_items) + 1:02d}"
-    ed_item = dict(ed)
-    ed_art = next((a for a in articles if a.get("url") == ed.get("url")), None)
-    if ed_art is not None:
-        ed_item["_article_date"] = pub_date_iso(ed_art.get("published", "")) or day_iso
-    else:
-        ed_item["_article_date"] = day_iso
-        report["notes"].append("editorial article not found in "
-                               "articles file; editorial dates fall back "
-                               "to the edition date")
-    en_ed, bn_ed, ed_notes = build_editorial_story(ed_item, day_iso, ed_ca)
-    stories_en.append(en_ed)
-    stories_bn[ed_ca] = bn_ed
-    story_notes[ed_ca] = ed_notes
+    ed_ca = None
+    if ed:
+        ed_ca = f"CA{len(news_items) + 1:02d}"
+        ed_item = dict(ed)
+        ed_art = next((a for a in articles if a.get("url") == ed.get("url")), None)
+        if ed_art is not None:
+            ed_item["_article_date"] = pub_date_iso(ed_art.get("published", "")) or day_iso
+        else:
+            ed_item["_article_date"] = day_iso
+            report["notes"].append("editorial article not found in "
+                                   "articles file; editorial dates fall back "
+                                   "to the edition date")
+        en_ed, bn_ed, ed_notes = build_editorial_story(ed_item, day_iso, ed_ca)
+        stories_en.append(en_ed)
+        stories_bn[ed_ca] = bn_ed
+        story_notes[ed_ca] = ed_notes
 
     # --- vocab: verbatim, except the phrase-example repair ------------
     words = vocab.get("words", [])
@@ -1695,14 +1681,15 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
             lm_notes[ca] = notes
             if any("GK entry '" in n for n in notes):
                 lm_gk_used.append(ca)
-        ed_ctx = dict(base_ctx)
-        ed_ctx["ca_id"] = ed_ca
-        ed_ctx["is_editorial"] = True
-        module, notes = learning_module.build_module(
-            stories_en[-1], stories_bn[ed_ca], ed_item, ed_ctx)
-        stories_en[-1]["learning_module"] = module
-        lm_notes[ed_ca] = notes
-        log(f"learning modules: 15 stories, GK entry used on "
+        if ed_ca is not None:
+            ed_ctx = dict(base_ctx)
+            ed_ctx["ca_id"] = ed_ca
+            ed_ctx["is_editorial"] = True
+            module, notes = learning_module.build_module(
+                stories_en[-1], stories_bn[ed_ca], ed_item, ed_ctx)
+            stories_en[-1]["learning_module"] = module
+            lm_notes[ed_ca] = notes
+        log(f"learning modules: {len(stories_en)} stories, GK entry used on "
             f"{lm_gk_used or 'none'}; vocabulary matched "
             f"{sum(len(s.get('learning_module', {}).get('vocabulary', [])) for s in stories_en)} "
             f"edition words in total")
@@ -1775,8 +1762,9 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     for k, (sid, m) in enumerate(selected):
         mcqs.append(build_ca_mcq(12 + k + 1, ca_of[sid], m, letters[12 + k]))
     if len(selected) < N_CA_MCQ:
-        raise SystemExit(f"only {len(selected)} usable CA MCQs -- need "
-                         f"{N_CA_MCQ}; see dropped list in report")
+        report["notes"].append(
+            f"Only {len(selected)} verified current-affairs questions available; "
+            f"release requires {N_CA_MCQ}.")
     report["notes"].append(
         "Vocab/phrase MCQ sources are best-token-overlap page stories, "
         "not exact traces: v2 vocab words trace to the 60 final items, "
@@ -1913,13 +1901,11 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
         "status": "published",
         "review": ("DRY RUN (staging only -- not published, not approved): "
                    f"v2->app conversion of the {day.strftime('%d %b %Y')} v2 dry run. "
-                   "15 stories: 14 news in page order + editorial CA15. "
-                   f"Rank-15 page item {dropped_story['id']} "
-                   f"({dropped_story['headline'][:60]}) not carried -- 15-story "
-                   "ceiling. EN prose is rendered from facts_en quotes; BN from "
+                   f"{len(stories_en)} stories in page order. "
+                   "EN prose is rendered from facts_en quotes and BN from "
                    f"fact_lines. See conversion-report-{day_iso}.md."
                    + (" Learning modules (v2, 11 sections) attached to all "
-                      "15 stories; GK entry used on "
+                      f"{len(stories_en)} stories; GK entry used on "
                       f"{', '.join(lm_gk_used) if lm_gk_used else 'no story'}."
                       if learning_modules else "")),
         "stories": counts["stories"],
@@ -1936,7 +1922,7 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
     def check(name, ok, detail=""):
         checks.append({"check": name, "ok": bool(ok), "detail": detail})
         log(("PASS " if ok else "FAIL ") + name + (f" -- {detail}" if detail else ""))
-    check("counts", counts["stories"] == 15 and counts["words"] == 20 and
+    check("counts", 12 <= counts["stories"] <= 15 and counts["words"] == 20 and
           counts["phrases"] == 10 and counts["mcqs"] == 25 and
           counts["revision_words"] == 5,
           str(counts))
@@ -2007,8 +1993,8 @@ def convert(date_str, run_dir, staging_dir, learning_modules=False,
                 bad_orig.append((sid, o[:60]))
     check("BN key_fact originals clean", not bad_orig, str(bad_orig[:3]))
     # Story ids / MCQ sources / dup URLs.
-    check("story ids CA01..CA15",
-          [s["id"] for s in stories_en] == [f"CA{i + 1:02d}" for i in range(15)])
+    check("consecutive story IDs",
+          [s["id"] for s in stories_en] == [f"CA{i + 1:02d}" for i in range(len(stories_en))])
     sids = {s["id"] for s in stories_en}
     check("MCQ sources are story ids",
           all(m["source"] in sids for m in mcqs))
@@ -2287,13 +2273,6 @@ def render_report_md(report, data, stories_en, story_notes):
              "## Editorial decision",
              "",
              f"- **{report['editorial']['decision']}**",
-             f"- Why: {report['editorial']['why']}",
-             f"- Dropped news item: {report['editorial']['dropped_news_item']['id']} "
-             f"— “{report['editorial']['dropped_news_item']['headline']}” "
-             f"({report['editorial']['dropped_news_item']['reason']}).",
-             f"- Editorial carried as {data['stories'][-1]['id']}: "
-             f"“{report['editorial']['editorial_headline']}” "
-             f"({report['editorial']['editorial_source']}).",
              "",
              "## MCQ selection",
              "",
@@ -2305,6 +2284,13 @@ def render_report_md(report, data, stories_en, story_notes):
              f"{len(report['mcq']['ca_dropped'])} dropped by the filters.",
              "- Dropped CA MCQs:",
              ]
+    editorial = report["editorial"]
+    if editorial["editorial_headline"]:
+        detail = f"{editorial['editorial_headline']} ({editorial['editorial_source']})"
+    else:
+        detail = editorial["empty_reason"]
+    if detail:
+        lines.insert(8, f"- {detail}")
     for d in report["mcq"]["ca_dropped"]:
         lines.append(f"  - {d['id']} ({d['story']}): {d['reason']}")
     lines += ["",

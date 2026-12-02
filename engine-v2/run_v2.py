@@ -26,12 +26,13 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from step2_prefilter import prefilter_batch, write_log
-from step3_decide import decide_batch, score_editorial
+from step3_decide import decide, decide_batch, score_editorial
 from step1_collect import (fetch_bodies_for_kept, fetch_bodies_for_mains,
                            pick_main, pick_main_with_bodies,
                            resolve_slug_titles)
@@ -206,6 +207,39 @@ def run(date, fresh=False, collect_attempts=3,
                              editions_dir=editions_dir)
 
 
+DAILY_PUBLISHER_HOSTS = frozenset({
+    "prothomalo.com", "en.prothomalo.com", "bonikbarta.com", "bonikbarta.net",
+    "thedailystar.net", "thefinancialexpress.com.bd", "tbsnews.net", "samakal.com",
+    "ittefaq.com.bd", "dhakatribune.com", "jugantor.com", "ajkerpatrika.com",
+    "newagebd.net", "deshrupantor.com", "kalerkantho.com", "daily-sun.com",
+    "dainikpurbokone.net",
+})
+
+
+def shortlist_clusters(clusters, by_id):
+    """Budget full-text review by headline relevance and publisher group."""
+    ranks = {}
+    groups = ([], [])
+    for cluster in clusters:
+        article = by_id[cluster["main_id"]]
+        headline = {key: article[key] for key in ("title", "source", "published", "url", "id")
+                    if key in article}
+        decision = decide(headline)
+        published = common.parse_pubdate(article.get("published") or "")
+        ranks[cluster["main_id"]] = (
+            {"keep": 0, "maybe": 1, "reject": 2}.get(decision["decision"], 2),
+            -decision["score"], -(published.timestamp() if published else 0),
+            cluster["main_id"],
+        )
+        host = (urlsplit(article["url"]).hostname or "").removeprefix("www.")
+        groups[0 if host in DAILY_PUBLISHER_HOSTS else 1].append(cluster)
+    rank = lambda cluster: ranks[cluster["main_id"]]
+    daily, other = (sorted(group, key=rank) for group in groups)
+    chosen = daily[:35] + other[:15]
+    chosen.extend(sorted(daily[35:] + other[15:], key=rank)[:50 - len(chosen)])
+    return chosen
+
+
 def run_from_articles(date, articles, clusters, outdir, stats=None,
                       engine_label="v2", fallback=None, editions_dir=None):
     """Steps 2-10 + edition file, from an already-collected batch.
@@ -260,7 +294,8 @@ def run_from_articles(date, articles, clusters, outdir, stats=None,
             main_id = pick_main([by_id[m] for m in members])["id"]
         news_clusters.append({"members": members, "main_id": main_id,
                               "size": len(members)})
-    clusters = news_clusters
+    stats["clusters_discovered"] = len(news_clusters)
+    clusters = shortlist_clusters(news_clusters, by_id)
     mains = {c["main_id"] for c in clusters}
     stats["clusters"] = len(clusters)
     main_articles = [by_id[m] for m in sorted(mains) if m in by_id]
