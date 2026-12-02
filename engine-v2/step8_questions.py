@@ -436,7 +436,10 @@ def _build_mcq(item, fact, num):
     if len(distractors) < 3:
         return None
     key = fact["value"]
-    if fact["unit"]:
+    # The unit is already printed directly after this cloze blank.
+    # In particular, never append a percent unit to a percentage-point value.
+    unit_in_stem = re.search(r"_{2,}\s+percentage points?\b", stem, re.IGNORECASE)
+    if fact["unit"] and not unit_in_stem:
         key = f"{key} {fact['unit']}"
         if _fact_type(fact["value"]) == "number":
             # Same unit on all four options (Rudro 2026-11-15): the
