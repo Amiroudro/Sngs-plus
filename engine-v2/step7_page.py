@@ -397,7 +397,8 @@ def previous_edition_urls(editions_dir, date):
 
 
 def build_page(date, items, maybe_items=None, gk_fact=None,
-               editorial=None, max_per_topic_n=None, previously_published_urls=()):
+               editorial=None, max_per_topic_n=None, previously_published_urls=(),
+               allow_policy_backfill=False):
     """Build the daily page JSON for ``date`` from kept ``items``.
 
     ``items``: list of dicts with id / headline / score /
@@ -471,6 +472,20 @@ def build_page(date, items, maybe_items=None, gk_fact=None,
             # Items past the 15-item ceiling are deferred too.
             continue
     kept = kept[:MAX_ITEMS]
+    backfill_id = None
+    if allow_policy_backfill and len(kept) < 12:
+        policy = re.compile(
+            r"\b(?:adopts?|amends?|approves?|enacts?|issues?|lifts?|withdraws?)\b"
+            r".{0,35}\b(?:act|ban|budget|law|ordinance|regulation|rules?)\b|"
+            r"প্রজ্ঞাপন জারি|নিষেধাজ্ঞা প্রত্যাহার|আইন সংশোধন", re.I)
+        for candidate in deferred:
+            if candidate["id"] in repeats or not policy.search(candidate["headline"]):
+                continue
+            backfill_id = candidate["id"]
+            deferred.remove(candidate)
+            selected = {row["id"] for row in kept} | {backfill_id}
+            kept = [row for _, row in ranked if row["id"] in selected]
+            break
     # The balance record reports the PAGE distribution (the 15 kept
     # items), not the cap-pass counts: the loop above counts every
     # item that passed its topic cap, including ones the 15-item
@@ -549,6 +564,7 @@ def build_page(date, items, maybe_items=None, gk_fact=None,
             "repeated_source": norm["id"] in repeats,
         } for norm in kept],
         "balance": {
+            "policy_backfill_id": backfill_id,
             "max_per_topic": cap,
             "per_topic": dict(sorted(per_topic.items())),
             "deferred_ids": [norm["id"] for norm in deferred],
