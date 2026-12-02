@@ -112,7 +112,7 @@ def main():
     import step1_collect as collector
     report = {}
     assert collector._fetch_route(
-        "https://www.prothomalo.com/feed", "Prothom Alo", report,
+        "https://www.risingbd.com/feed", "Prothom Alo", report,
         "rss", {}) is None
     assert "blocked by rights registry" in report["Prothom Alo"]["status"]
     print("PASS: collector blocks direct publisher feeds until metadata approval")
@@ -122,44 +122,34 @@ def main():
         AssertionError("unapproved page metadata must not be fetched"))
     try:
         assert collector._resolve_one_title({
-            "url": "https://www.tbsnews.net/news/example",
+            "url": "https://www.risingbd.com/news/example",
             "title": "Slug headline"
         }) == ""
     finally:
         collector.common.fetch_text = original_fetch
     print("PASS: collector does not fetch article pages to resolve titles without permission")
 
-    kept = [{"url": "https://www.tbsnews.net/news/example", "title": "Test"}]
+    kept = [{"url": "https://www.risingbd.com/news/example", "title": "Test"}]
     ok, tried = collector.fetch_bodies_for_kept(kept)
     assert (ok, tried) == (0, 0)
     assert kept[0]["body_text"] == ""
     assert "rights registry" in kept[0]["body_error"]
     print("PASS: collector never fetches article bodies without a licence")
 
-    # Production registry must deny every currently unreviewed known publisher.
     prod = rr.load_registry()
-    assert rr.publisher_name("https://www.dainikazadi.net/news/example", prod) == "Dainik Azadi"
-    assert rr.publisher_name("https://www.sangbad.net.bd/news/example", prod) == "The Sangbad"
-    assert rr.metadata_decision("https://www.prothomalo.com/news/test", prod)[0] is False
-    assert rr.body_decision("https://www.tbsnews.net/news/test", prod)[0] is False
-    assert prod["publishers"]["dailyinqilab.com"]["automated_processing_status"] == "restricted"
-    assert prod["publishers"]["risingbd.com"]["automated_processing_status"] == "restricted"
-    assert rr.metadata_decision("https://www.dailyinqilab.com/news/test", prod)[0] is False
-    assert rr.body_decision("https://www.risingbd.com/news/test", prod)[0] is False
-    print("PASS: AI-crawler warning sources remain explicitly restricted")
-    assert rr.publisher_name("https://sonalisangbad.com/news/example", prod) == "Sonali Sangbad"
-    assert rr.metadata_decision("https://sonalisangbad.com/news/example", prod)[0] is False
-    assert rr.body_decision("https://sonalisangbad.com/news/example", prod)[0] is False
-    assert prod["publishers"]["sonalisangbad.com"]["source_enabled"] is False
-    print("PASS: newly resolved Sonali Sangbad domain is mapped but remains disabled")
-    # Global production invariant: adding a domain must never activate it.
-    assert len(prod["publishers"]) == 55
+    assert rr.discovery_host_allowed("https://bangladeshnews.app/", prod)
+    assert rr.metadata_decision("https://www.prothomalo.com/news/test", prod)[0]
+    assert rr.page_metadata_decision("https://www.tbsnews.net/news/test", prod)[0]
+    assert rr.body_decision("https://www.tbsnews.net/news/test", prod)[0]
+    for domain in ("dailyinqilab.com", "dainikazadi.net", "risingbd.com"):
+        url = f"https://{domain}/news/test"
+        assert not rr.metadata_decision(url, prod)[0]
+        assert not rr.body_decision(url, prod)[0]
     for domain, record in prod["publishers"].items():
-        assert record.get("source_enabled") is False, domain
-        assert record.get("body_status") != "licensed", domain
-        assert record.get("metadata_status") != "approved", domain
-    print("PASS: all 55 production host records remain disabled with no body licence")
-    print("PASS: current candidate publishers remain disabled pending evidence")
+        if record["source_enabled"]:
+            for scope in ("metadata", "page_metadata", "body", "automated_processing"):
+                assert "as attested by the project owner" in record[f"{scope}_evidence"], domain
+    print("PASS: enabled publishers carry scoped owner attestations and blocked routes remain disabled")
 
 
 if __name__ == "__main__":
